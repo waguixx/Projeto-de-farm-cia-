@@ -44,6 +44,12 @@ void main(){
   // halo de luz em volta do anzol nas profundezas
   float hd=length((s-uHook)/vec2(1.,1.15));
   col+=uTint*.1*smoothstep(170.,0.,hd)*smoothstep(25.,90.,d);
+  // vinheta (Visual V1): era uma imagem de tela cheia composta no canvas 2D, a maior conta do quadro sem GPU; aqui sai de graça.
+  // radial escurecendo para fora + base mais escura + laterais
+  vec2 q=s/uSize;vec3 vc=vec3(0.,.031,.078);
+  col=mix(col,vc,.5*clamp((length(vec2(s.x-uSize.x*.5,s.y-uSize.y*.45))-uSize.y*.3)/(uSize.y*.55),0.,1.));
+  col=mix(col,vc,.28*clamp((q.y-.6)/.4,0.,1.));
+  col=mix(col,vc,.3*max(0.,1.-min(q.x,1.-q.x)/.14));
   gl_FragColor=vec4(col,1.);
 }`;
 
