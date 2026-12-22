@@ -31,7 +31,7 @@ O Wagner não quer ser agradado: se um pedido for ruim para o jogo, diga e expli
 ### Princípios imutáveis do Pesca Arcade
 - Vite + TypeScript; build estático de arquivo único em `dist/` que abre direto no navegador; offline-first (PWA).
 - 60 FPS em Android médio; o shader da água tem queda automática para 2D.
-- Grátis, com vídeos premiados 100% opcionais e **zero banners fixos**.
+- Grátis, com vídeos premiados 100% opcionais e **zero banners fixos**. Anúncio entre partidas só no modo Leve: após o resultado, ≥7 lançamentos e ≥5 min entre eles, máx. 2/sessão e 4/dia, nada no dia da instalação nem antes de 25 lançamentos; nunca durante a pesca, na abertura ou na saída; Sem Anúncios remove para sempre. Público 13+.
 - Loja e anúncios em **modo teste** até o Wagner criar as contas (`LIVE` em `src/platform.ts`).
 - Saves antigos (`localStorage` "pesca-arcade-v1") **nunca** podem quebrar.
 - Textos 100% em português do Brasil; zero marcas reais.

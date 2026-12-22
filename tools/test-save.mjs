@@ -472,15 +472,88 @@ await run('importar progresso preserva compras', { ...v1, noads: true, x2: false
   const s = await S(p);
   check('importar: progresso do código, mas Sem anúncios/Peixes em dobro/Oferta inicial deste aparelho', Math.floor(s.coins) >= 999 && s.coins < 2000 && s.noads === true && s.x2 === false && s.starter === true && !s.txDone.includes('GPA.OUTRO'), JSON.stringify({ c: s.coins, n: s.noads, x: s.x2, st: s.starter, tx: s.txDone }));
 });
+// Anúncio entre partidas, modo Leve (Tribunal 2026-12-22)
+await run('intersticial: save antigo', v1, async p => {
+  const s = await S(p);
+  check('intersticial: save v1 carrega S.inter zerado e S.d0 = hoje', JSON.stringify(s.inter) === JSON.stringify({ d: '', n: 0, c: 0, t: 0, rw: 0, free: 0 }) && s.d0 === hoje(), JSON.stringify([s.inter, s.d0]));
+  check('intersticial: na web/PWA nunca aparece', await p.evaluate(() => __pesca.interWhy({}) === 'desligado'));
+});
+await run('intersticial: save inválido', { ...v1, d0: 'ontem', inter: { d: 5, n: -3, c: 'x', t: 'a', rw: null, free: {} } }, async p => {
+  const s = await S(p);
+  check('intersticial: campos inválidos saneados', JSON.stringify(s.inter) === JSON.stringify({ d: '', n: 0, c: 0, t: 0, rw: 0, free: 0 }) && s.d0 === hoje(), JSON.stringify([s.inter, s.d0]));
+});
+{ const base = { ...v1, d0: '2020-1-1', inter: { d: '', n: 0, c: 7, t: 0, rw: 0, free: 0 } };
+  // relógio só desta regra 10 min à frente (passa da carência do início da sessão); anúncio de teste que conta as exibições
+  const prep = p => p.evaluate(() => { const q = __pesca; document.getElementById('splash').style.display = 'none'; window.__clk = Date.now() + 10 * 60e3; window.__interNow = () => window.__clk;
+    window.__shown = 0; q.INTER_AD.live = () => true; q.INTER_AD.show = () => { window.__shown++; return Promise.resolve(true); }; });
+  const R = { total: 10, list: [], combo: 1, depth: 5, rec: false, news: [], msgs: [], daily: '', leg: null, dbl: false, share: false };
+  const fecha = (p, r) => p.evaluate(async r => { const q = __pesca; q.showResult(r); q.closeResult(); q.closeResult(); await new Promise(f => setTimeout(f, 30)); return { shown: window.__shown, inter: { ...q.S.inter }, why: q.interWhy({}) }; }, r);
+  await run('intersticial: regras', base, async p => {
+    await prep(p);
+    const a = await fecha(p, R);
+    check('intersticial: aparece ao fechar o resultado com ≥7 lançamentos e ≥5 min', a.shown === 1 && a.inter.n === 1 && a.inter.c === 0 && await p.evaluate(() => __pesca.S.stats.inter === 1 && !__pesca.adOn), JSON.stringify(a));
+    const b = await fecha(p, R);
+    check('intersticial: logo depois não repete (contagem zerada)', b.shown === 1 && b.why === 'lancamentos', JSON.stringify(b));
+    // cada trava/isenção: não aparece e a contagem de lançamentos fica como estava
+    const casos = [
+      ['Sem Anúncios', 'semanuncios', q => { q.S.noads = true; }],
+      ['72 h depois de uma compra', 'compra', q => { q.S.inter.free = window.__clk + 3600e3; }],
+      ['dia da instalação', 'instalacao', q => { q.S.d0 = q.S.inter.d; }],
+      ['antes de 25 lançamentos', 'carencia', q => { q.S.casts = 24; }],
+      ['início da sessão (3 min)', 'inicio', q => { q.interNewSession(); }],
+      ['menos de 7 lançamentos', 'lancamentos', q => { q.S.inter.c = 6; }],
+      ['menos de 5 min desde o último', 'tempo', q => { q.S.inter.t = window.__clk - 4 * 60e3; }],
+      ['teto do dia (4)', 'teto', q => { q.S.inter.n = 4; }],
+      ['painel aberto', 'tela', q => { q.openPanel('shop'); }],
+      ['vídeo premiado há menos de 3 min', 'adiado', q => { q.S.inter.rw = window.__clk - 60e3; }],
+    ];
+    for (const [nome, why, fn] of casos) {
+      const r = await p.evaluate(({ src, why }) => { const q = __pesca; const keep = JSON.stringify(q.S); window.__clk += 6 * 60e3; q.S.inter.c = 9; q.S.inter.t = 0; q.S.inter.n = 0; q.S.casts = Math.max(q.S.casts, 57);
+        (0, eval)('(' + src + ')')(q); const s0 = window.__shown, c0 = q.S.inter.c, w = q.interWhy({}); q.maybeInter({}); const out = { w, ok: window.__shown === s0 && q.S.inter.c === c0 }; q.closePanel(); q.S = JSON.parse(keep); return out; }, { src: fn.toString(), why });
+      check('intersticial: não aparece com ' + nome + ' (contagem preservada)', r.w === why && r.ok, JSON.stringify(r));
+    }
+    for (const [nome, extra] of [['chefão', { leg: { def: {} } }], ['"dobrar" oferecido', { dbl: true }], ['Pesca do Dia', { daily: 'Pesca do Dia: tentativa 1 de 3' }]]) {
+      const r = await p.evaluate(({ R, extra }) => { const q = __pesca; window.__clk += 6 * 60e3; q.S.inter.c = 9; q.S.inter.n = 0; const s0 = window.__shown; const w = q.interWhy({ ...R, ...extra }); q.maybeInter({ ...R, ...extra }); return { w, ok: window.__shown === s0 && q.S.inter.c === 9 }; }, { R, extra });
+      check('intersticial: adia com ' + nome + ' (contagem preservada)', r.w === 'adiado' && r.ok, JSON.stringify(r));
+    }
+    const late = await p.evaluate(async R => { const q = __pesca; q.S.casts += 1; q.maybeInter(R); await new Promise(f => setTimeout(f, 20)); return q.interLog[q.interLog.length - 1]; }, R);
+    check('intersticial: depois do adiamento aparece no resultado seguinte (1 lançamento de atraso)', late && late.late === 1, JSON.stringify(late));
+    const cap = await p.evaluate(async R => { const q = __pesca; q.interNewSession(); window.__clk += 4 * 60e3;
+      for (let i = 0; i < 2; i++) { window.__clk += 6 * 60e3; q.S.inter.c = 9; q.S.inter.n = 0; q.maybeInter(R); await new Promise(f => setTimeout(f, 20)); }
+      window.__clk += 6 * 60e3; q.S.inter.c = 9; q.S.inter.n = 0; const w = q.interWhy(R); return { w, sess: q.sessInter }; }, R);
+    check('intersticial: teto de 2 por sessão', cap.w === 'teto' && cap.sess >= 2, JSON.stringify(cap));
+    const dia = await p.evaluate(() => { const q = __pesca; q.interNewSession(); window.__clk += 6 * 60e3; q.S.inter.c = 9; q.S.inter.n = 4; q.S.inter.d = '2020-1-1'; const w = q.interWhy({}); return { w, n: q.S.inter.n }; });
+    check('intersticial: teto do dia zera na virada do dia', dia.w === '' && dia.n === 0, JSON.stringify(dia));
+    const ln = await p.evaluate(() => { const q = __pesca; q.S.stats.inter = 2; q.showResult({ total: 10, list: [], combo: 1, depth: 5, rec: false, news: [], msgs: [], daily: '', leg: null, dbl: false, share: false }); const el = document.getElementById('resnoads'); const vis = el.style.display !== 'none', txt = el.textContent; el.click(); return { vis, txt, panel: q.panel, resOn: q.resOn, top: (document.querySelector('#mbody .row') || {}).id }; });
+    check('funil: linha discreta no resultado abre a loja com Sem Anúncios no topo', ln.vis && ln.txt === 'Jogar sem anúncios – R$ 12,90' && ln.panel === 'coins' && !ln.resOn && ln.top === 'noadsrow', JSON.stringify(ln));
+  });
+  await run('intersticial: selo depois do 2º', base, async p => {
+    await prep(p);
+    for (let i = 0; i < 2; i++) await p.evaluate(async R => { const q = __pesca; window.__clk += 6 * 60e3; q.interNewSession(); window.__clk += 4 * 60e3; q.S.inter.c = 9; q.showResult(R); q.closeResult(); q.closeResult(); await new Promise(f => setTimeout(f, 30)); }, R);
+    check('funil: selo da loja (coinDot) depois do 2º intersticial', await p.evaluate(() => __pesca.S.stats.inter === 2 && __pesca.S.coinDot === true && document.getElementById('cdot').style.display === 'block'));
+    const fr = await p.evaluate(() => { const q = __pesca; q.openPanel('coins'); document.querySelector('#mbody [data-act="pack"][data-id="p1"]').click(); document.querySelector('#mbody [data-act="confirm"]').click(); return { free: q.S.inter.free - window.__clk, w: q.interWhy({}) }; });
+    check('intersticial: compra isenta por 72 h', Math.abs(fr.free - 72 * 3600e3) < 5000 && fr.w === 'compra', JSON.stringify(fr));
+  });
+  await run('intersticial: relógio voltado', { ...base, ach: semConquistas, last: Date.now() + 5 * 864e5, maxT: Date.now() + 5 * 864e5, inter: { d: '2020-1-1', n: 4, c: 9, t: 0, rw: 0, free: 0 } }, async p => {
+    await prep(p);
+    const r = await p.evaluate(() => { const q = __pesca; const w = q.interWhy({}); return { w, n: q.S.inter.n, d: q.S.inter.d }; });
+    check('intersticial: relógio voltado não zera o teto do dia', r.w === 'teto' && r.n === 4 && r.d === '2020-1-1', JSON.stringify(r));
+  });
+  await run('intersticial: falha ao carregar', base, async p => {
+    await prep(p);
+    const r = await p.evaluate(async () => { const q = __pesca; q.INTER_AD.show = () => { window.__shown++; return Promise.resolve(false); }; q.maybeInter({}); await new Promise(f => setTimeout(f, 30)); const w = q.interWhy({}); return { shown: window.__shown, n: q.S.inter.n, adOn: q.adOn, w }; });
+    check('intersticial: falhou, o jogo segue sem nova tentativa', r.shown === 1 && r.n === 0 && !r.adOn && r.w === 'lancamentos', JSON.stringify(r));
+  });
+}
 { // trava de release (AR-I1)
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
   const rc = (...a) => spawnSync(process.execPath, ['tools/release-check.mjs', ...a], { encoding: 'utf8' });
   const r1 = rc(), r2 = rc('--allow-test');
-  check('release:check: recusa o projeto em modo teste', r1.status === 1 && /LIVE\.ads/.test(r1.stdout) && /ADMOB\.testing/.test(r1.stdout) && /3940256099942544/.test(r1.stdout) && /PRIVACY_URL/.test(r1.stdout) && /appId/.test(r1.stdout), r1.stdout);
+  check('release:check: recusa o projeto em modo teste', r1.status === 1 && /LIVE\.ads/.test(r1.stdout) && /ADMOB\.testing/.test(r1.stdout) && /3940256099942544/.test(r1.stdout) && /PRIVACY_URL/.test(r1.stdout) && /appId/.test(r1.stdout) && /interstitialId/.test(r1.stdout), r1.stdout);
   check('release:check --allow-test: só avisa', r2.status === 0, r2.stdout);
   const d = mkdtempSync((await import('node:os')).tmpdir() + '/pesca-rc-'); mkdirSync(d + '/src', { recursive: true });
-  writeFileSync(d + '/src/platform.ts', readFileSync('src/platform.ts', 'utf8').replace(/ads: false, iap: false/, 'ads: true, iap: true').replace("ca-app-pub-3940256099942544/5224354917", 'ca-app-pub-1111111111111111/2222222222').replace('testing: true,', 'testing: false,'));
+  writeFileSync(d + '/src/platform.ts', readFileSync('src/platform.ts', 'utf8').replace(/ads: false, iap: false/, 'ads: true, iap: true').replace("ca-app-pub-3940256099942544/5224354917", 'ca-app-pub-1111111111111111/2222222222').replace("ca-app-pub-3940256099942544/1033173712", 'ca-app-pub-1111111111111111/3333333333').replace('testing: true,', 'testing: false,'));
   writeFileSync(d + '/src/game.js', readFileSync('src/game.js', 'utf8').replace("PRIVACY_URL=''", "PRIVACY_URL='https://exemplo.invalid/privacidade.html'"));
   writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca' }));
   const r3 = rc('--root', d);

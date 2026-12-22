@@ -19,10 +19,10 @@ Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`p
 | `npm run build` | confere os tipos e gera `dist/` |
 | `npm test` | testes de save, relógio, telas, PWA offline e `file://` |
 | `npm run shots` | prints em 390x780 de cada mar, menu e situação + erros de console + desempenho |
-| `npm run sim` | robô jogador que mede o ritmo da economia |
+| `npm run sim` | robô jogador que mede o ritmo da economia (`-- --inter=7,5` liga o anúncio entre partidas e mede anúncios/h, % do tempo e adiamento) |
 | `npm run perf` | gradientes e KB alocados por quadro no Abismo com 6 barcos (reprova acima de 30 gradientes ou 40 KB); ms de script com CPU 1x e 4x só como relatório |
 | `npm run icons` | gera de novo os ícones do PWA, a `public/og-image.jpg` (prévia do link) e as imagens da loja em `docs/loja/` (rode `npm run build` antes e depois) |
-| `npm run release:check` | trava de release: falha se `LIVE`, `ADMOB.testing`, ID de teste do AdMob, `PRIVACY_URL` ou `appId` ainda forem de teste (`--allow-test` só avisa) |
+| `npm run release:check` | trava de release: falha se `LIVE`, `ADMOB.testing`, IDs de teste do AdMob (premiado e intersticial), `PRIVACY_URL` ou `appId` ainda forem de teste (`--allow-test` só avisa) |
 
 Os scripts de teste usam Playwright (`npm i -D playwright && npx playwright install chromium`, se ainda não tiver).
 
@@ -105,6 +105,7 @@ no Mar, então diferenças menores que isso não querem dizer nada.
 
 Metas: Mar em 12–15 min, Gelo em 45–60 min, Abismo em vários dias (não antes do dia 3).
 Passe: o casual com 1 sessão por dia chega ao nível 10 no dia 15 (meta: dia 14–24). Meta da semana: dia 4–5.
+Anúncio entre partidas (modo Leve, `--inter=7,5`, médio, 5 partidas, 14 dias): 5,96 por hora no total (cerca de 7/h nas sessões de 8 min do dia 2 em diante), 2,5% do tempo em anúncio, adiamento médio de 0,4 lançamento e nenhum no dia 1 (Mar e Gelo sem atraso).
 
 O que mudou em relação ao original, e por quê:
 

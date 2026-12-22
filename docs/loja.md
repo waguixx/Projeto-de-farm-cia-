@@ -61,7 +61,7 @@ TODO DIA TEM NOVIDADE
 
 LEVE E SEM COMPLICAÇÃO
 • Funciona offline: jogue no ônibus, na fila ou sem sinal.
-• Sem cadastro e sem banners na tela. Os vídeos premiados são opcionais.
+• Sem cadastro e sem banners na tela. Anúncios curtos entre algumas partidas, nunca durante a pesca. Remova com Sem Anúncios. Vídeos premiados opcionais.
 • Roda liso em celulares simples, com opção de gráficos leves.
 
 Bora pescar?
@@ -86,7 +86,7 @@ abaixo já aparecem nos textos acima, de forma natural (repetir demais é penali
 
 1. **Funciona offline** e abre até no navegador, sem instalar (versão web).
 2. **Pesca do Dia:** o mesmo mar para todo mundo hoje; dá para desafiar os amigos com a imagem do recorde.
-3. **Zero banners:** os vídeos premiados são 100% opcionais.
+3. **Zero banners:** anúncios curtos entre algumas partidas, nunca durante a pesca. Remova com Sem Anúncios. Vídeos premiados opcionais.
 
 ---
 
@@ -134,7 +134,7 @@ Respostas sugeridas para **Conteúdo do app > Classificação do conteúdo** (ca
 | Usuários interagem / trocam conteúdo | **Não** | Sem chat; compartilhar é pela tela do sistema, fora do jogo |
 | Compartilha localização do usuário | Não | |
 | Compras digitais | **Sim** | Pacotes de moedas, Sem anúncios, Peixes em dobro, Cofrinho, Passe, Oferta inicial |
-| Contém anúncios | **Sim** | Vídeos premiados opcionais |
+| Contém anúncios | **Sim** | Vídeos premiados opcionais e anúncios em tela cheia entre partidas (removíveis com Sem anúncios) |
 
 **Resultado esperado:** Livre (ClassInd "L"), PEGI 3, ESRB "Everyone" — com os avisos "Compras no app" e "Contém anúncios".
 O resultado final é do IARC; se vier diferente, rever a resposta de violência.
@@ -224,7 +224,7 @@ Grátis, sem cadastro e sem banners. [LINK]
    - `og:url` e `og:image` absolutos no `index.html` (ex.: `https://SEU-ENDERECO/og-image.jpg`), no lugar do comentário.
 3. **Publicar a política:** preencher `docs/privacidade.html`, copiar para `public/privacidade.html` (vai junto no `dist/`, ex.: `https://SEU-ENDERECO/privacidade.html`), com a `[DATA DE PUBLICAÇÃO]`, e preencher `PRIVACY_URL` em `src/game.js` (sem isso o `release:check` trava o build da loja).
 4. **Nome de marca:** manter "Pesca Arcade" ou usar `[MARCA]: Pesca Arcade`, depois de pesquisar Play Store e INPI.
-5. **Público-alvo** (13+ sugerido ou Famílias): define a seção 7 da política, a Política para Famílias e o `maxAdContentRating`/`tagForChildDirectedTreatment` em `src/platform.ts`.
+5. **Público-alvo: 13+** (decidido no Tribunal de 2026-12-22, por causa do anúncio entre partidas; fora de Famílias): define a seção 7 da política, a Política para Famílias e o `maxAdContentRating`/`tagForChildDirectedTreatment` em `src/platform.ts`.
 6. **Contas:** Play Console (conta de desenvolvedor, teste fechado de 12 testadores por 14 dias em conta pessoal nova) e AdMob (mensagem de consentimento GDPR criada no painel).
 7. **Formulários da Play Console:** preencher Segurança dos dados, Anúncios, ID de publicidade, Classificação (IARC) e Público-alvo com as respostas deste docs e conferir o item de compras no formulário.
 8. **Capturas de tela** com save limpo, depois dos Lotes 5 e 8 (roteiro na seção 2); vídeo promocional opcional (canal no YouTube).

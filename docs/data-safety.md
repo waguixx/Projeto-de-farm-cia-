@@ -52,9 +52,9 @@ Console no momento de preencher** (o texto de ajuda do formulário muda com freq
 
 | Formulário | Resposta sugerida |
 |---|---|
-| Anúncios | **Sim, o app contém anúncios** (vídeos premiados opcionais; zero banners) |
+| Anúncios | **Sim, o app contém anúncios** (vídeos premiados opcionais e anúncios em tela cheia entre partidas, removíveis pelo pacote Sem anúncios; zero banners) |
 | ID de publicidade | **Sim**, usado para publicidade (AdMob). Com Android 13+ o plugin do AdMob já declara `com.google.android.gms.permission.AD_ID`; conferir no `AndroidManifest.xml` final |
 | Acesso ao app | Todo o conteúdo fica disponível sem login |
-| Público-alvo e conteúdo | **Decisão do Wagner.** Sugestão: 13 a 15, 16 a 17 e 18+ (fora de Famílias). Se incluir menores de 13, o app entra na Política para Famílias e é preciso trocar `tagForChildDirectedTreatment`/`maxAdContentRating` em `src/platform.ts` |
+| Público-alvo e conteúdo | **13+** (Tribunal de 2026-12-22, por causa do anúncio entre partidas): 13 a 15, 16 a 17 e 18+ (fora de Famílias). `maxAdContentRating` fica 'General'. Se incluir menores de 13, o app entra na Política para Famílias e é preciso trocar `tagForChildDirectedTreatment`/`maxAdContentRating` em `src/platform.ts` |
 | App de notícias / governo / saúde / financeiro | Não |
 | Classificação do conteúdo (IARC) | Ver `docs/loja.md`, seção "Classificação etária" |

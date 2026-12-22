@@ -10,6 +10,9 @@ export const PASS_STEP = 16;
 export const WEEK_GOAL = 12;
 
 type Obj = Record<string, any>;
+/** Chave do dia local no mesmo formato do jogo (ano-mês-dia, sem zeros à esquerda). */
+export const dayKey = (t = Date.now()): string => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const DAY_RE = /^\d{4}-\d{1,2}-\d{1,2}$/;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown, d = 0, min = 0, max = 1e300): number => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
@@ -107,6 +110,12 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   // descidas elegíveis seguidas sem duelo com o chefão (garantia do Lote 5); a 9ª força o chefão perto do topo
   S.legDry = int(j.legDry, 0, 0, 99);
   const it = isObj(j.items) ? j.items : {};
+  // dia da instalação (anúncio entre partidas, modo Leve): save sem o campo (antigo ou novo) = hoje
+  S.d0 = typeof j.d0 === 'string' && DAY_RE.test(j.d0) ? j.d0 : dayKey();
+  // anúncio entre partidas: d = dia da contagem, n = quantos hoje, c = lançamentos desde o último, t = horário do último,
+  // rw = horário do último vídeo premiado, free = fim da isenção de 72 h depois de uma compra
+  const ia = isObj(j.inter) ? j.inter : {};
+  S.inter = { d: typeof ia.d === 'string' && DAY_RE.test(ia.d) ? ia.d : '', n: int(ia.n, 0, 0, 99), c: int(ia.c, 0, 0, 1e6), t: num(ia.t), rw: num(ia.rw), free: num(ia.free) };
   S.items = { isca: int(it.isca, 0, 0, 999), ima: int(it.ima, 0, 0, 999), escudo: int(it.escudo, 0, 0, 999) };
   return S;
 }

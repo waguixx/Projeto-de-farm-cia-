@@ -2,6 +2,9 @@
 // com o tempo acelerado, para medir o ritmo da economia.
 // Uso: npm run build && npm run sim [-- --perfil=casual|medio|bom|passivo|mergulhador|puxa] [--dias=12] [--anuncios] [--dump=descidas.json]
 //      [--sessoes=3] (sessões de 8 min por dia, do dia 2 em diante) [--dia1=60] (minutos do dia 1)
+//      [--inter=7,5] anúncio entre partidas (modo Leve) ligado: a cada N lançamentos e M min, com o relógio da regra acelerado
+//      junto com o robô; cada anúncio soma 15 s ao tempo ativo. Com --anuncios, os vídeos premiados passam pelo anúncio de
+//      teste (sem Sem Anúncios, que isentaria o intersticial).
 import { serve, open } from './lib.mjs';
 const arg = (k, d) => { const a = process.argv.find(x => x.startsWith('--' + k)); return a ? (a.includes('=') ? a.split('=')[1] : true) : d; };
 // passivo: só toca e espera (nunca arrasta; só mexe o dedo no tutorial, que exige).
@@ -16,11 +19,12 @@ const custos = arg('custos', '') ? String(arg('custos')).split(',').map(Number) 
 const chefexp = +arg('chefexp', -1);
 const vara = arg('vara', '') ? String(arg('vara')).split(',').map(Number) : null;
 const evento = String(arg('evento', '')), sessoes = +arg('sessoes', 3), dia1 = +arg('dia1', 60);
+const inter = arg('inter', '') ? String(arg('inter')).split(',').map(Number) : null, INTER_SEG = 15;
 const srv = await serve('dist');
 
 async function jogar(seed, start = null, opt = {}) {
   const { browser, page, errors } = await open(srv.url, { storage: start || '' , dsf: 1 });
-  const res = await page.evaluate(({ cfg, seed, dias, ads, opt, custos, offEff, evento, sessoes, dia1, vara, chefexp }) => {
+  const res = await page.evaluate(({ cfg, seed, dias, ads, opt, custos, offEff, evento, sessoes, dia1, vara, chefexp, inter, INTER_SEG }) => {
     const p = __pesca, G = p.G; window.__simMode = true; window.__event = evento; // sem evento semanal por padrão, para o resultado não depender do dia em que o teste roda
     if (custos) custos.forEach((c, i) => { if (c) p.SCENES[i + 1].cost = c; });
     if (chefexp >= 0 && p.PASS_XP) p.PASS_XP.chefe = chefexp; // exploração dos pontos do passe por chefão (Lote 6)
@@ -29,10 +33,17 @@ async function jogar(seed, start = null, opt = {}) {
     let sd = seed >>> 0; const rnd = () => { sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     Math.random = rnd; // sorteios do jogo passam a ser reproduzíveis
     document.getElementById('splash').style.display = 'none';
-    p.S.mute = true; if (ads) p.S.noads = true;
+    p.S.mute = true; if (ads && !inter) p.S.noads = true;
     const DT = 1 / 60; let T = 0, activeT = 0; const log = [], marks = {};
+    // anúncio entre partidas: relógio da regra = 9 h do dia da instalação + tempo do robô (+ folgas entre sessões e dias)
+    let clkOff = 0, interSeen = 0, interSeg = 0; const d9 = new Date(); d9.setHours(9, 0, 0, 0); const base = d9.getTime();
+    const sync = v => ({ then(f) { return sync(f ? f(v) : v); } }); // promessa síncrona: o robô roda num laço sem esperar
+    if (inter && p.INTER) { p.INTER.every = inter[0]; p.INTER.gapMs = inter[1] * 60e3; window.__interNow = () => base + T * 1000 + clkOff;
+      p.INTER_AD.live = () => true; p.INTER_AD.show = () => sync(true); if (ads) { p.AD.live = () => true; p.AD.show = () => sync(true); } p.interNewSession(); }
+    const novaSessao = (dia, s) => { if (!inter) return; clkOff = (dia - 1) * 864e5 + s * 4 * 3600e3 - T * 1000; if (dia === 1) clkOff = 0; p.interNewSession(); };
+    const contaInter = () => { if (!inter) return; const n = p.interLog.length - interSeen; if (n > 0) { interSeen += n; T += n * INTER_SEG; activeT += n * INTER_SEG; interSeg += n * INTER_SEG; } };
     const idle = sec => { p.S.coins += p.rate() * sec; p.S.earned += p.rate() * sec; T += sec; activeT += sec; };
-    const closeUi = () => { p.closeResult(); p.closePanel(); };
+    const closeUi = () => { p.closeResult(); p.closePanel(); contaInter(); };
     let noise = 0, noiseT = 0; const descidas = [], recusas = {};
     // mesma regra do jogo para "pode morder agora" (o jogo expõe canBite; sem ela, a regra antiga)
     const canBite = () => p.canBite ? p.canBite() : G.caught.length < p.cap();
@@ -81,7 +92,7 @@ async function jogar(seed, start = null, opt = {}) {
       const S = p.S; let bought = 0;
       for (let guard = 0; guard < 200; guard++) {
         const nx = S.unlocked.indexOf(false);
-        if (nx > 0 && S.coins >= p.SCENES[nx].cost) { S.coins -= p.SCENES[nx].cost; S.unlocked[nx] = true; S.scene = nx; G.mode = null; p.genEnts(); marks[p.SCENES[nx].id] = { min: activeT / 60, dia: day, casts: S.casts }; bought++; continue; }
+        if (nx > 0 && S.coins >= p.SCENES[nx].cost) { S.coins -= p.SCENES[nx].cost; S.unlocked[nx] = true; S.scene = nx; G.mode = null; p.genEnts(); marks[p.SCENES[nx].id] = { min: activeT / 60, dia: day, casts: S.casts, segAnuncio: interSeg }; bought++; continue; }
         const seaCost = nx > 0 ? p.SCENES[nx].cost : Infinity, saving = S.coins >= seaCost * 0.4;
         let pick = null, pc = Infinity;
         for (const u of p.UPS) { const l = S.up[u.k]; if (l >= u.max) continue; if (u.k === 'motor' && !S.up.boat) continue; const c = p.cost(u); if (c > S.coins) continue; if (saving && c > S.coins * 0.06) continue; if (c > seaCost * 0.12) continue; // quem vê a meta do próximo mar para de gastar em melhoria cara
@@ -106,11 +117,11 @@ async function jogar(seed, start = null, opt = {}) {
     for (day = 2; day <= dias && !stop; day++) {
       p.S.missions = null; p.ensureMissions();
       bonus(((day - 1) % 7) + 1);
-      for (let s = 0; s < sessoes && !stop; s++) { const off = p.rate() * OFFH * 3600 * OFF; p.S.coins += off + p.chestAmt(); p.S.earned += off; shop(); stop = sessao(8); }
+      for (let s = 0; s < sessoes && !stop; s++) { novaSessao(day, s); const off = p.rate() * OFFH * 3600 * OFF; p.S.coins += off + p.chestAmt(); p.S.earned += off; shop(); stop = sessao(8); }
       snap('dia ' + day); fechaDia();
     }
-    return { marks, log, descidas, diaInfo, recusas, achs: Object.keys(p.S.ach), chefes: p.S.stats.bosses + '/' + (p.S.stats.bosses + p.S.stats.bossFail), conquistas: Object.keys(p.S.ach).length, casts: p.S.casts, final: JSON.parse(JSON.stringify(p.S)), activeMin: activeT / 60 };
-  }, { cfg: PERFIS[perfil], seed, dias, ads, opt, custos, offEff, evento, sessoes, dia1, vara, chefexp });
+    return { inter: inter ? { log: p.interLog.slice(), seg: interSeg, dia1: p.interLog.filter(x => x.t < base + 864e5 - 9 * 3600e3).length, porDia: p.interLog.reduce((a, x) => { const k = new Date(x.t).getDate(); a[k] = (a[k] || 0) + 1; return a; }, {}) } : null, premiados: p.S.stats.ads, marks, log, descidas, diaInfo, recusas, achs: Object.keys(p.S.ach), chefes: p.S.stats.bosses + '/' + (p.S.stats.bosses + p.S.stats.bossFail), conquistas: Object.keys(p.S.ach).length, casts: p.S.casts, final: JSON.parse(JSON.stringify(p.S)), activeMin: activeT / 60 };
+  }, { cfg: PERFIS[perfil], seed, dias, ads, opt, custos, offEff, evento, sessoes, dia1, vara, chefexp, inter, INTER_SEG });
   await browser.close();
   if (errors.length) console.log('ERROS:', errors.slice(0, 3));
   return res;
@@ -178,6 +189,14 @@ if (!quiet) console.table(runs[0].log);
     met.pctPuxou = +(100 * all.filter(d => d.puxou).length / n).toFixed(1);
     met.rendaPorMin = Math.round(runs.reduce((a, r) => a + (r.final.earned || 0), 0) / actMin); }
   met.recusas = runs.map(r => r.recusas);
+  met.premiadosPorHora = +(runs.reduce((a, r) => a + r.premiados, 0) / (actMin / 60)).toFixed(2);
+  if (inter) { const il = runs.flatMap(r => r.inter.log), seg = runs.reduce((a, r) => a + r.inter.seg, 0);
+    met.inter = { regra: inter[0] + ' lançamentos e ' + inter[1] + ' min', total: il.length, porSemente: runs.map(r => r.inter.log.length), porHora: +(il.length / (actMin / 60)).toFixed(2),
+      pctTempoEmAnuncio: +(100 * seg / (actMin * 60)).toFixed(2), adiamentoMedio: +(il.reduce((a, x) => a + x.late, 0) / (il.length || 1)).toFixed(2), adiamentoMax: il.reduce((a, x) => Math.max(a, x.late), 0),
+      porDiaMax: Math.max(0, ...runs.map(r => Math.max(0, ...Object.values(r.inter.porDia)))), noDia1: runs.reduce((a, r) => a + r.inter.dia1, 0),
+      // atraso causado pelos anúncios até liberar o Mar e o Gelo: segundos de anúncio dentro do tempo ativo da marca
+      atrasoMarPct: runs.map(r => r.marks.mar ? +(100 * r.marks.mar.segAnuncio / (r.marks.mar.min * 60)).toFixed(2) : null),
+      atrasoGeloPct: runs.map(r => r.marks.gelo ? +(100 * r.marks.gelo.segAnuncio / (r.marks.gelo.min * 60)).toFixed(2) : null) }; }
   met.peixes = runs.map(r => r.final.best.fish); met.limpas = runs.map(r => r.final.stats.clean); met.legCapt = runs.map(r => r.final.best.legend);
   console.log('MÉTRICAS ' + JSON.stringify(met));
   if (arg('achs', false)) console.log('CONQUISTAS ' + JSON.stringify(runs.map(r => r.achs)));

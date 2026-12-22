@@ -52,13 +52,14 @@ só existe depois do `android:init`.)
 
 ## 2. Anúncios recompensados (AdMob)
 
-1. Crie a conta em admob.google.com, cadastre o app e crie um bloco **Premiado**.
+1. Crie a conta em admob.google.com, cadastre o app e crie um bloco **Premiado** e um bloco **Intersticial** (anúncio entre partidas, modo Leve).
 2. Em `android/app/src/main/AndroidManifest.xml`, dentro de `<application>`:
    ```xml
    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-XXXXXXXX~YYYYYYYY"/>
    ```
 3. Em `src/platform.ts`:
    - `ADMOB.rewardedId`: o ID do seu bloco premiado (hoje é o ID de teste do Google, `ca-app-pub-3940256099942544/...`);
+   - `ADMOB.interstitialId`: o ID do seu bloco intersticial (hoje é o ID de teste do Google, `ca-app-pub-3940256099942544/1033173712`);
    - `LIVE.ads = true`;
    - deixe `ADMOB.testing = true` enquanto testa e mude para `false` só na versão que vai para a loja.
    - `ADMOB.maxAdContentRating` está em `'General'` (classificação G, a mais conservadora), com
@@ -150,6 +151,7 @@ aberto, fecha o app. Na PWA não muda nada.
 | `LIVE.ads` ou `LIVE.iap` em `false` | `src/platform.ts` |
 | `ADMOB.testing` em `true` | `src/platform.ts` |
 | `ADMOB.rewardedId` com o ID de teste do Google (`ca-app-pub-3940256099942544...`) | `src/platform.ts` |
+| `ADMOB.interstitialId` com o ID de teste do Google (`ca-app-pub-3940256099942544...`) | `src/platform.ts` |
 | `PRIVACY_URL` vazio | `src/game.js` (endereço da política publicada) |
 | `appId` provisório `com.pescaarcade.app` | `capacitor.config.json` |
 

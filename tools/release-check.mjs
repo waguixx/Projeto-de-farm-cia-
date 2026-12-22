@@ -20,6 +20,7 @@ const admob = plat.match(/export const ADMOB\s*=\s*\{([\s\S]*?)\n\};/);
 const admobTxt = admob ? admob[1] : '';
 const testing = /\btesting\s*:\s*true\b/.test(admobTxt) || !admob;
 const rewarded = (admobTxt.match(/rewardedId\s*:\s*'([^']*)'/) || [])[1] || '';
+const inter = (admobTxt.match(/interstitialId\s*:\s*'([^']*)'/) || [])[1] || '';
 const privacy = (game.match(/PRIVACY_URL\s*=\s*'([^']*)'/) || [])[1] || '';
 
 const erros = [];
@@ -27,6 +28,7 @@ if (!flag('ads')) erros.push('LIVE.ads está desligado em src/platform.ts');
 if (!flag('iap')) erros.push('LIVE.iap está desligado em src/platform.ts');
 if (testing) erros.push('ADMOB.testing está true em src/platform.ts');
 if (!rewarded || rewarded.startsWith(TESTE_GOOGLE)) erros.push('ADMOB.rewardedId ainda é o ID de teste do Google (' + TESTE_GOOGLE + '...)');
+if (!inter || inter.startsWith(TESTE_GOOGLE)) erros.push('ADMOB.interstitialId ainda é o ID de teste do Google (' + TESTE_GOOGLE + '...)');
 if (!privacy.trim()) erros.push('PRIVACY_URL está vazio em src/game.js');
 if (!capCfg.appId || capCfg.appId === PROVISORIO) erros.push('appId de capacitor.config.json ainda é o provisório (' + PROVISORIO + ')');
 

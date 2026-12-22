@@ -1,8 +1,8 @@
-import {loadState,saveState,clockRolledBack,PASS_STEP,WEEK_GOAL} from './save';
+import {loadState,saveState,clockRolledBack,dayKey,PASS_STEP,WEEK_GOAL} from './save';
 import {Water} from './water';
 import {AUDIO} from './audio';
 import {drawCard,shareCanvas} from './share';
-import {initPlatform,adsLive,iapLive,showRewarded,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,adPrivacy,LIVE,IAP} from './platform';
+import {initPlatform,adsLive,iapLive,showRewarded,showInterstitial,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,adPrivacy,LIVE,IAP} from './platform';
 const $=id=>document.getElementById(id);
 const SPLASH=$('splash');
 const app=$('app'),cv=$('c'),ctx=cv.getContext('2d');
@@ -136,7 +136,7 @@ const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
   tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
-  maxT:0,tutDc:0,legDry:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false,shake:true},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[]};
+  maxT:0,tutDc:0,legDry:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0,inter:0},cfg:{music:true,sfx:true,vib:true,lowfx:false,shake:true},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[],d0:'',inter:{d:'',n:0,c:0,t:0,rw:0,free:0}};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
   S=r.state;loadStatus=r.status;if(S.rank<0)S.rank=rankOf(S.best.fish);}
@@ -332,7 +332,7 @@ function endCast(total){
   if(G.mode!=='daily'&&depthMax()>=SCENES[S.scene].leg.min+5&&!G.hadDuel)S.legDry=Math.min(99,(S.legDry||0)+1);
   if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best){S.daily.best=total||0;S.daily.scene=S.scene;}}
   AUDIO.setIntensity(0);G.mode=null;G.phase='idle';G.hy=0;G.hx=TIPX;G.stun=0;G.tutPause=false;G.rev=0;G.duel=null;genEnts();
-  $('nav').style.display='flex';$('pull').style.display='none';S.casts++;G.boost={};checkAch();updateHud();save();
+  $('nav').style.display='flex';$('pull').style.display='none';S.casts++;IN().c++;G.boost={};checkAch();updateHud();save();
   if(S.casts>=12&&!S.starter&&!S.starterSeen){S.starterSeen=true;S.coinDot=true;$('cdot').style.display='block';save();}
 }
 let legCard=null;
@@ -377,11 +377,14 @@ function showResult(r){resData=r;resOn=true;const n=r.list.length;
   $('resmsgs').innerHTML=m.join('<br>');
   const db=$('resdbl');db.style.display=r.dbl?'':'none';db.textContent=(S.noads?'Dobrar grátis +':'▶ Vídeo: dobrar +')+fmt(r.total);if(r.dbl)S.lastDbl=S.casts;
   $('resshare').style.display=r.share?'':'none';
+  // funil do Sem Anúncios (sem janela): depois do 2º anúncio entre partidas, uma linha discreta que abre a loja
+  const na=$('resnoads');na.style.display=noadsLine()?'':'none';na.textContent='Jogar sem anúncios – '+price('noads','R$ 12,90');
   $('result').classList.add('on');resCount(0,r.total);
 }
-function closeResult(){if(!resOn)return;
+function closeResult(noInter){if(!resOn)return;
   if(resTimer&&!window.__simMode){clearInterval(resTimer);resTimer=0;$('resval').textContent=fmt(resData.total*(resData.doubled?2:1));snd('coin',3);return;}
-  clearInterval(resTimer);resTimer=0;resOn=false;$('result').classList.remove('on');const leg=resData&&resData.leg;resData=null;
+  clearInterval(resTimer);resTimer=0;resOn=false;$('result').classList.remove('on');const r=resData,leg=r&&r.leg;resData=null;
+  if(noInter!==true)maybeInter(r);
   if(leg&&legCard)setTimeout(()=>{if(G.phase==='idle'&&!adOn&&!panel&&!resOn)openPanel('legend');},260);}
 function lineCut(){
   const n=G.caught.length;G.shake=.5;G.flash=.25;snd('snap');buzz([60,40,120]);S.stats.cuts++;
@@ -431,7 +434,7 @@ let adOn=false,hiddenDuringAd=false;
 const AD={live:adsLive,show:showRewarded}; // camada trocável nos testes (stub do vídeo real)
 // fim do vídeo: se o app foi para o fundo durante o vídeo, a pescaria fica pausada ao voltar (QA-8)
 function adEnd(){adOn=false;lastT=0;if(hiddenDuringAd&&G.phase!=='idle')setPaused(true);hiddenDuringAd=false;}
-function showAd(cb){S.stats.ads++;if(S.noads){cb();updateHud();save();return;}
+function showAd(cb){S.stats.ads++;IN().rw=iNow();if(S.noads){cb();updateHud();save();return;}
   hiddenDuringAd=false;
   if(AD.live()){adOn=true;AUDIO.suspend();AD.show().then(ok=>ok,()=>false).then(ok=>{adEnd();AUDIO.resume();if(ok){cb();updateHud();save();}else{
     // vídeo falhou durante o "salvar a pescaria": a escolha volta para a tela, com o tempo cheio (ENG-6)
@@ -439,6 +442,47 @@ function showAd(cb){S.stats.ads++;if(S.noads){cb();updateHud();save();return;}
     banner('<b>Vídeo indisponível</b>Tente de novo daqui a pouco.',3000);}});return;}
   adOn=true;let n=3;const el=$('ad'),nn=$('adn');el.style.display='flex';nn.textContent=n;
   const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);el.style.display='none';adEnd();cb();updateHud();save();}else nn.textContent=n;},1000);}
+/* ---- Anúncio entre partidas, modo Leve (Tribunal 2026-12-22; regra no CLAUDE.md) ----
+   Só no app nativo com anúncios ligados: na web/PWA nunca aparece. Só ao fechar o resultado, parado no barco, sem painel.
+   Precisa de ≥7 lançamentos E ≥5 min desde o último. Nada no dia da instalação, antes de 25 lançamentos nem nos 3 primeiros
+   minutos de cada sessão; no máximo 2 por sessão e 4 por dia (com o relógio alterado o dia não vira).
+   Adia para o próximo resultado, sem zerar a contagem: chefão, "dobrar" oferecido, Pesca do Dia, vídeo premiado há <3 min.
+   Isentos: Sem Anúncios e 72 h depois de qualquer compra. Se o anúncio falhar, o jogo segue e não tenta de novo agora. */
+const INTER={every:7,gapMs:5*60e3,graceCasts:25,sessGraceMs:3*60e3,sessCap:2,dayCap:4,afterRewardMs:3*60e3,buyFreeMs:72*3600e3,newSessMs:30*60e3};
+const INTER_AD={live:adsLive,show:showInterstitial}; // camada trocável nos testes e no robô
+const iNow=()=>window.__interNow?window.__interNow():Date.now(); // o robô acelera o relógio só desta regra
+const IN=()=>S.inter||(S.inter={d:'',n:0,c:0,t:0,rw:0,free:0});
+let sessT0=iNow(),sessInter=0,interDue=-1;const interLog=[];
+function interNewSession(){sessT0=iNow();sessInter=0;}
+// tempo desde x; com o relógio voltado (e ainda não aceito) o resultado é negativo e nada libera
+const ago=x=>{const d=iNow()-(x||0);return d<0&&timeOk()?Infinity:d;};
+function interDay(){const I=IN(),k=dayKey(iNow());if(I.d!==k&&timeOk()){I.d=k;I.n=0;}return I;}
+/* Motivo para NÃO mostrar agora ('' = pode). 'adiado' = já valeria, mas o momento é ruim: fica para o próximo resultado. */
+function interWhy(r){
+  if(!INTER_AD.live())return 'desligado';
+  if(S.noads)return 'semanuncios';
+  const I=interDay(),now=iNow();
+  if(now<(I.free||0))return 'compra';
+  if(dayKey(now)===S.d0)return 'instalacao';
+  if(S.casts<INTER.graceCasts)return 'carencia';
+  if(ago(sessT0)<INTER.sessGraceMs)return 'inicio';
+  if(sessInter>=INTER.sessCap||I.n>=INTER.dayCap)return 'teto';
+  if(I.c<INTER.every)return 'lancamentos';
+  if(ago(I.t)<INTER.gapMs)return 'tempo';
+  if(G.phase!=='idle'||adOn||panel||resOn||paused||G.rev>0)return 'tela';
+  if(r&&(r.leg||r.dbl||r.daily)||ago(I.rw)<INTER.afterRewardMs)return 'adiado';
+  return '';}
+function maybeInter(r){const why=interWhy(r);
+  if(why==='adiado'){if(interDue<0)interDue=S.casts;return;}
+  if(why)return;
+  const I=IN(),late=interDue<0?0:S.casts-interDue;interDue=-1;
+  adOn=true;hiddenDuringAd=false;AUDIO.suspend();
+  INTER_AD.show().then(ok=>ok,()=>false).then(ok=>{adEnd();AUDIO.resume();
+    I.t=iNow();I.c=0; // apareceu ou falhou: a contagem recomeça (sem nova tentativa logo em seguida)
+    if(ok){I.n++;sessInter++;S.stats.inter=(S.stats.inter||0)+1;interLog.push({t:I.t,late,casts:S.casts});
+      if(S.stats.inter===2&&!S.noads){S.coinDot=true;$('cdot').style.display='block';}}
+    save();});}
+const noadsLine=()=>!S.noads&&(S.stats.inter||0)>=2&&!storeOff();
 let fading=false,closedAt=-1e9;
 function fadeTo(cb){const f=$('fade');fading=true;f.classList.add('on');setTimeout(()=>{cb();AUDIO.setScene(S.scene);setTimeout(()=>{f.classList.remove('on');fading=false;},120);},210);}
 // toque que chega durante a transição de mar ou logo depois de fechar um painel não lança a linha (ENG-5/QA-1/QA-3)
@@ -1099,9 +1143,10 @@ function render(){
       +'<button class="btn p big" data-act="prestok">Aposentar e ganhar pérolas</button><button class="btn gray big" data-act="scenes">Voltar</button>';}
   else if(panel==='coins'){T.textContent='Loja de moedas';const pg=S.piggy||0;
     b.innerHTML=(iapLive()?'':storeOff()?'<div class="warn"><b>Loja indisponível no momento.</b> Tente de novo mais tarde.</div>':'<div class="warn"><b>Modo teste:</b> as compras ainda não cobram dinheiro de verdade. O pagamento será ligado quando o jogo for publicado como app.</div>')
+      +(S.noads?'':'<div class="row gold" id="noadsrow">'+icon('noads')+'<div class="inf"><b>Sem anúncios</b><small class="tag">Mais escolhido</small><div class="d">'+NOADS_DESC+'</div></div><button class="btn g" data-act="pack" data-id="noads">'+price('noads','R$ 12,90')+'</button></div>')
       +(S.starter?'':'<div class="row gold">'+icon('flag')+'<div class="inf"><b>Oferta inicial</b><small>só uma vez</small><div class="d">Barco Pirata + '+fmt(starterAmt())+' moedas</div></div><button class="btn g" data-act="pack" data-id="starter">'+price('starter','R$ 4,90')+'</button></div>')
       +PACKS.map(p=>'<div class="row">'+icon(p.ic)+'<div class="inf"><b>'+p.n+'</b><div class="d">+'+fmt(packAmt(p))+' moedas</div></div><button class="btn g" data-act="pack" data-id="'+p.id+'">'+price(p.id,p.price)+'</button></div>').join('')
-      +'<div class="row">'+icon('noads')+'<div class="inf"><b>Sem anúncios</b><div class="d">Todas as recompensas de vídeo passam a ser grátis e na hora</div></div>'+(S.noads?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="noads">'+price('noads','R$ 9,90')+'</button>')+'</div>'
+      +(S.noads?'<div class="row">'+icon('noads')+'<div class="inf"><b>Sem anúncios</b><div class="d">'+NOADS_DESC+'</div></div><button class="btn g" disabled>Ativo</button></div>':'')
       +'<div class="row">'+icon('x2')+'<div class="inf"><b>Peixes em dobro para sempre</b><div class="d">Dobra o valor de venda dos peixes</div></div>'+(S.x2?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="x2">'+price('x2','R$ 19,90')+'</button>')+'</div>'
       +'<div class="row">'+icon('piggy')+'<div class="inf"><b>Cofrinho</b><div class="d">'+fmt(pg)+' de '+fmt(piggyCap())+' moedas guardadas. Junta 20% de cada pescaria'+(piggyOk()?'':'; libera com metade cheia')+'.</div><div class="bar"><i style="width:'+Math.round(pg/piggyCap()*100)+'%"></i></div></div><button class="btn g" data-act="pack" data-id="piggy" '+(!piggyOk()?'disabled':'')+'>'+price('piggy','R$ 9,90')+'</button></div>'
       +'<div class="note">A quantidade de moedas aparece antes da compra e cresce com o seu progresso.</div>';}
@@ -1142,19 +1187,20 @@ function render(){
 }
 /* Lote 7: preço da loja (moeda e valor locais) quando a Google Play responder; senão, o texto padrão do jogo. */
 function price(id,d){return priceOf(id)??d;}
+const NOADS_DESC='Remove os anúncios entre partidas para sempre. Vídeos de recompensa viram grátis e na hora (mesmo limite diário). Compra única, vale nesta conta Google.';
 /* No app nativo sem a loja ligada (LIVE.iap desligado ou plugin ausente) não existe compra de teste: só na PWA. */
 const storeOff=()=>isNative()&&!iapLive();
 function packInfo(id){
   if(id==='x2')return{id,ic:'x2',n:'Peixes em dobro para sempre',desc:'Valor de venda dos peixes x2',price:price(id,'R$ 19,90')};
-  if(id==='noads')return{id,ic:'noads',n:'Sem anúncios',desc:'Recompensas de vídeo grátis e na hora',price:price(id,'R$ 9,90')};
+  if(id==='noads')return{id,ic:'noads',n:'Sem anúncios',desc:NOADS_DESC,price:price(id,'R$ 12,90')};
   if(id==='pass')return{id,ic:'ticket',n:'Passe premium do mês',desc:'Libera os prêmios premium dos níveis já alcançados e dos próximos até o fim do mês. Vale só neste aparelho; não é restaurável.',price:price(id,'R$ 12,90')};
   if(id==='starter')return{id,ic:'flag',n:'Oferta inicial',desc:'Barco Pirata + '+fmt(starterAmt())+' moedas',price:price(id,'R$ 4,90'),amt:starterAmt()};
   if(id==='piggy')return{id,ic:'piggy',n:'Cofrinho',desc:'+'+fmt(S.piggy)+' moedas guardadas',price:price(id,'R$ 9,90'),amt:Math.floor(S.piggy)};
   const p=PACKS.find(x=>x.id===id);if(!p)return null;return{id,ic:p.ic,n:p.n,desc:'+'+fmt(packAmt(p))+' moedas',price:price(id,p.price),amt:packAmt(p)};}
 /* Entrega um item comprado. Os valores são calculados na hora da entrega (a compra pode chegar depois, até em outra sessão). */
-function grantPack(id){const pk=packInfo(id);if(!pk)return;const t=iapLive()?'':' (teste)';
+function grantPack(id){const pk=packInfo(id);if(!pk)return;IN().free=iNow()+INTER.buyFreeMs;const t=iapLive()?'':' (teste)';
     if(id==='x2'){S.x2=true;banner('<b>Peixes em dobro!</b>Ativado para sempre'+t+'.');}
-    else if(id==='noads'){S.noads=true;banner('<b>Sem anúncios!</b>Recompensas de vídeo agora são grátis.');}
+    else if(id==='noads'){S.noads=true;banner('<b>Sem anúncios!</b>Nada de anúncio entre partidas, e recompensas na hora.');}
     else if(id==='pass'){ensurePass();S.pass.prem=true;const m=checkPass();banner('<b>Passe premium ativo!</b>'+(m.length?m.join('<br>'):'Recompensas roxas liberadas a cada nível.'),3600);}
     else if(id==='starter'&&S.starter){S.skins[3]=true;} // permanente já entregue: nunca paga as moedas de novo
     else{S.coins+=pk.amt;if(id==='starter'){S.starter=true;S.skins[3]=true;S.skin=3;}if(id==='piggy')S.piggy=0;banner('<b>+'+fmt(pk.amt)+' moedas</b>'+(iapLive()?'Compra concluída':'Compra de teste concluída'));coinFly(14);}
@@ -1169,7 +1215,7 @@ function deliverPurchase(id,txId){
   grantPack(id);checkAch();updateHud();save();if(panel)render();}
 setDeliver(deliverPurchase);
 /* Itens permanentes recuperados por "Restaurar compras": só liga o item (as moedas da Oferta inicial já foram entregues na compra). */
-function ownPerm(id){if(id==='noads')S.noads=true;else if(id==='x2')S.x2=true;else if(id==='starter'){S.starter=true;S.skins[3]=true;}}
+function ownPerm(id){IN().free=Math.max(IN().free||0,iNow()+INTER.buyFreeMs);if(id==='noads')S.noads=true;else if(id==='x2')S.x2=true;else if(id==='starter'){S.starter=true;S.skins[3]=true;}}
 $('mbody').addEventListener('click',e=>{
   const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;
   if(a==='buy'){const u=UPS.find(x=>x.k===t.dataset.k),c=cost(u);if(S.coins>=c&&S.up[u.k]<u.max){const t0=boatTier();S.coins-=c;S.stats.spent+=c;S.up[u.k]++;snd('buy');if(G.phase==='idle'&&G.mode!=='daily')genEnts();if(boatTier()>t0)banner('<b>Seu barco evoluiu!</b>Continue melhorando para a próxima forma.');}}
@@ -1230,6 +1276,7 @@ $('desafio').addEventListener('click',()=>{if(G.phase==='idle')openPanel('desafi
 $('cfgbtn').addEventListener('click',()=>{if(G.phase==='idle')openPanel('config');});
 $('pull').addEventListener('click',goUp);
 $('resok').addEventListener('click',closeResult);
+$('resnoads').addEventListener('click',()=>{clearInterval(resTimer);resTimer=0;closeResult(true);if(!panel)openPanel('coins');});
 $('result').addEventListener('click',e=>{if(e.target===$('result'))closeResult();});
 $('resdbl').addEventListener('click',()=>{if(!resData||resData.doubled)return;const r=resData,v=r.total;$('resdbl').style.display='none';showAd(()=>{S.coins+=v;S.earned+=v;r.doubled=true;coinFly(12);if(resOn)resCount(v,v*2);});});
 $('resshare').addEventListener('click',()=>{if(resData)shareCard(resData.leg?'legend':resData.daily?'daily':'record');});
@@ -1282,7 +1329,7 @@ function awayGain(since,quiet){const now=Date.now();
 let hiddenAt=0,paused=false;
 function setPaused(p){paused=p;$('pause').style.display=p?'flex':'none';lastT=0;}
 function onHide(){if(hiddenAt)return;hiddenAt=Date.now();if(adOn)hiddenDuringAd=true;else if(G.phase!=='idle')setPaused(true);save();AUDIO.suspend();}
-function onShow(){if(!hiddenAt)return;const since=hiddenAt;hiddenAt=0;lastT=0;awayGain(since,true);updateHud();AUDIO.resume();}
+function onShow(){if(!hiddenAt)return;const since=hiddenAt;hiddenAt=0;if(Date.now()-since>=INTER.newSessMs)interNewSession();lastT=0;awayGain(since,true);updateHud();AUDIO.resume();}
 document.addEventListener('visibilitychange',()=>{document.hidden?onHide():onShow();});
 window.addEventListener('pagehide',()=>{onHide();});window.addEventListener('pageshow',()=>{if(!document.hidden)onShow();});
 $('pause').addEventListener('click',()=>setPaused(false));
@@ -1316,4 +1363,4 @@ resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
 window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},resize};
+  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},resize,showResult,INTER,INTER_AD,interWhy,maybeInter,interLog,interNewSession,get sessInter(){return sessInter;}};

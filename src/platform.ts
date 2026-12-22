@@ -4,7 +4,7 @@
 // sem cobrar nada. Na web/PWA continua sempre assim.
 //
 // PARA LIGAR NO APK (ver docs/APK.md, seção "Ligar o LIVE"):
-//   1. preencha os IDs abaixo (ADMOB.rewardedId e, se mudar, a tabela SKUS);
+//   1. preencha os IDs abaixo (ADMOB.rewardedId, ADMOB.interstitialId e, se mudar, a tabela SKUS);
 //   2. mude LIVE.ads e/ou LIVE.iap para true e ADMOB.testing para false na versão da loja;
 //   3. `npm run android:sync` (roda o `npm run release:check`, que recusa o build se algo ainda for de teste).
 // O código nativo usa os plugins @capacitor-community/admob, cordova-plugin-purchase e @capacitor/app,
@@ -16,6 +16,8 @@ export const LIVE = { ads: false, iap: false };
 export const ADMOB = {
   // ID de teste oficial do Google para vídeo recompensado. Troque pelo seu bloco de anúncios.
   rewardedId: 'ca-app-pub-3940256099942544/5224354917',
+  // ID de teste oficial do Google para intersticial (anúncio entre partidas, modo Leve). Troque pelo seu bloco.
+  interstitialId: 'ca-app-pub-3940256099942544/1033173712',
   testing: true, // deixe true até o app ser aprovado, para não arriscar a conta do AdMob
   // Classificação máxima dos anúncios. 'General' = classificação G (livre), o valor mais conservador.
   // Provisório: o público-alvo final é decisão do Wagner (Famílias/<13 anos muda as regras do AdMob).
@@ -139,7 +141,7 @@ export async function initPlatform(): Promise<void> {
         tagForUnderAgeOfConsent: ADMOB.tagForUnderAgeOfConsent,
         tagForChildDirectedTreatment: ADMOB.tagForChildDirectedTreatment,
       });
-      adsReady = true; preload();
+      adsReady = true; preload(); preloadInter();
     } catch { adsReady = false; }
   }
   if (iapLive() && !iapReady) {
@@ -173,6 +175,37 @@ export async function showRewarded(): Promise<boolean> {
     preload();
     return !!reward;
   } catch { preload(); return false; }
+}
+
+/* ---------- Intersticial (anúncio entre partidas, modo Leve) ----------
+ * Só no app nativo com anúncios ligados; na web/PWA nunca aparece. O jogo decide QUANDO (regras em game.js);
+ * aqui só se mostra o que já estiver pré-carregado: sem anúncio pronto, resolve false na hora e o jogo segue. */
+let interLoaded = false, interLoading = false;
+async function preloadInter() {
+  if (interLoaded || interLoading) return;
+  interLoading = true;
+  try { await admob().prepareInterstitial({ adId: ADMOB.interstitialId, isTesting: ADMOB.testing }); interLoaded = true; } catch { interLoaded = false; }
+  interLoading = false;
+}
+
+/** Mostra o intersticial já carregado. Resolve true se ele apareceu; false sem plugin, sem anúncio pronto ou com erro. */
+export async function showInterstitial(): Promise<boolean> {
+  if (!adsLive() || !adsReady || !interLoaded) return false;
+  const a = admob(), hs: any[] = [];
+  try {
+    interLoaded = false;
+    // espera a pessoa fechar o anúncio (ou ele falhar), com limite de 60 s para o jogo nunca ficar preso
+    const closed = new Promise<void>(res => {
+      const t = setTimeout(res, 60000), end = () => { clearTimeout(t); res(); };
+      for (const ev of ['interstitialAdDismissed', 'interstitialAdFailedToShow']) {
+        try { Promise.resolve(a.addListener(ev, end)).then((h: any) => hs.push(h), () => {}); } catch { /* sem eventos: vale o limite */ }
+      }
+    });
+    await a.showInterstitial();
+    await closed;
+    return true;
+  } catch { return false; }
+  finally { for (const h of hs) { try { h && h.remove && h.remove(); } catch { /* nada */ } } preloadInter(); }
 }
 
 /** Preço local vindo da loja (ex.: "R$ 4,90"), ou null para usar o texto padrão do jogo. */
