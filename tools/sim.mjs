@@ -1,6 +1,6 @@
 // Robô jogador: joga o jogo REAL (mesmo código de update, colisão, geração de peixes e loja)
 // com o tempo acelerado, para medir o ritmo da economia.
-// Uso: npm run build && npm run sim [-- --perfil=casual|medio|bom|passivo|mergulhador|puxa] [--dias=12] [--anuncios] [--dump=descidas.json]
+// Uso: npm run build && npm run sim [-- --perfil=casual|medio|bom|passivo|mergulhador] [--dias=12] [--anuncios] [--dump=descidas.json]
 //      [--sessoes=3] (sessões de 8 min por dia, do dia 2 em diante) [--dia1=60] (minutos do dia 1)
 //      [--inter=7,5] anúncio entre partidas (modo Leve) ligado: a cada N lançamentos e M min, com o relógio da regra acelerado
 //      junto com o robô; cada anúncio soma 15 s ao tempo ativo. Com --anuncios, os vídeos premiados passam pelo anúncio de
@@ -10,10 +10,8 @@ const arg = (k, d) => { const a = process.argv.find(x => x.startsWith('--' + k))
 // passivo: só toca e espera (nunca arrasta; só mexe o dedo no tutorial, que exige).
 // mergulhador: desvia dos peixes na descida até o fundo, ataca o chefão e pesca na subida.
 const PERFIS = { casual: { lat: 260, erro: 26, toques: 5.5, pausa: 5 }, medio: { lat: 340, erro: 16, toques: 6.5, pausa: 4 }, bom: { lat: 460, erro: 8, toques: 8, pausa: 3 },
-  passivo: { lat: 260, erro: 26, toques: 5.5, pausa: 5, passivo: true }, mergulhador: { lat: 340, erro: 16, toques: 6.5, pausa: 4, mergulha: true },
-  // puxa (Lote 6): joga como o médio, mas escolhe a profundidade e aperta SUBIR (#pull) ao chegar nela:
-  // o fundo do peixe mais valioso ao alcance (+15 m) ou, com o chefão no sonar, logo abaixo dele.
-  puxa: { lat: 340, erro: 16, toques: 6.5, pausa: 4, puxa: true } };
+  passivo: { lat: 260, erro: 26, toques: 5.5, pausa: 5, passivo: true }, mergulhador: { lat: 340, erro: 16, toques: 6.5, pausa: 4, mergulha: true } };
+// (o perfil `puxa` saiu com o botão PUXAR no Mergulho automático, Tribunal 2026-12-22: no 2/2 a descida mergulha sozinha até o fundo)
 const perfil = arg('perfil', 'medio'), dias = +arg('dias', 14), ads = !!arg('anuncios', false), seeds = +arg('seeds', 3);
 const custos = arg('custos', '') ? String(arg('custos')).split(',').map(Number) : null, offEff = +arg('off', -1), quiet = !!arg('quiet', false);
 const chefexp = +arg('chefexp', -1);
@@ -51,15 +49,12 @@ async function jogar(seed, start = null, opt = {}) {
     const robbable = () => p.robbable ? p.robbable() : G.caught.length > 0;
     function cast() {
       closeUi(); const st0 = { ...p.S.stats }, rod = p.S.up.rod, sc = p.SCENES[p.S.scene], eleg = G.mode !== 'daily' && p.depthMax() >= sc.leg.min + 5;
-      const dry0 = p.S.legDry || 0; p.startCast(); if (G.phase === 'idle') { const k = p.adOn ? 'adOn' : p.resOn ? 'resOn' : p.paused ? 'paused' : p.panel ? 'panel:' + p.panel : 'outro'; recusas[k] = (recusas[k] || 0) + 1; return 0; } const L0 = G.ents.find(e => e.legend && !e.dead), legY = L0 ? Math.round(L0.y / 20) : -1; let puxou = false; let steps = 0, tapAcc = 0, lag = 0, react = 0, downSteps = 0;
+      const dry0 = p.S.legDry || 0; p.startCast(); if (G.phase === 'idle') { const k = p.adOn ? 'adOn' : p.resOn ? 'resOn' : p.paused ? 'paused' : p.panel ? 'panel:' + p.panel : 'outro'; recusas[k] = (recusas[k] || 0) + 1; return 0; } const L0 = G.ents.find(e => e.legend && !e.dead), legY = L0 ? Math.round(L0.y / 20) : -1; let steps = 0, tapAcc = 0, lag = 0, react = 0, downSteps = 0;
       // bruto e perdido: diferença de identidade de G.caught entre um passo e o seguinte
       let prev = G.caught.slice(), bruto = 0, perdido = 0;
       const diff = () => { const cur = G.caught, a = new Set(prev), b = new Set(cur); for (const f of cur) if (!a.has(f)) bruto += f.val || 0; for (const f of prev) if (!b.has(f)) perdido += f.val || 0; prev = cur.slice(); };
-      const alvoPx = (() => { if (!cfg.puxa) return Infinity; const dm = p.depthMax(); if (L0) return L0.y + 15 * p.PPM; // chefão no sonar: vai até ele
-        const av = sc.fish.filter(f => f.min <= dm); let top = av[0]; for (const f of av) if (f.val > top.val) top = f; return Math.min(dm, top.min + 15) * p.PPM; })();
       while (G.phase !== 'idle' && steps < 60 * 400) {
         diff(); steps++; if (G.phase === 'down') downSteps++;
-        if (cfg.puxa && G.phase === 'down' && !G.duel && !G.tutPause && G.hy >= alvoPx && !(L0 && !L0.dead && !G.hadDuel && L0.y > G.hy - 40)) { p.goUp(); puxou = true; }
         if (G.rev > 0) { if (ads) document.getElementById('revyes').click(); else document.getElementById('revno').click(); continue; }
         if (G.duel) { const d = G.duel; // cada chefão pede uma habilidade diferente; o robô erra de vez em quando, como gente
           if (d.k === 'mash' || (d.k === 'stopgo' && (d.ph === 'go' || (lag -= DT) > 0))) { if (d.ph === 'go') lag = 0.22; tapAcc += DT * cfg.toques * (0.85 + rnd() * 0.3); while (tapAcc >= 1 && G.duel) { tapAcc--; p.duelTap(); } }
@@ -84,7 +79,7 @@ async function jogar(seed, start = null, opt = {}) {
         p.update(DT);
       }
       diff(); T += steps * DT; activeT += steps * DT;
-      { const s1 = p.S.stats; descidas.push({ dia: day, rod, eleg, dry0, legY, puxou, prof: G.reached / 20, seg: steps * DT, segDesc: downSteps * DT, bruto, perdido, duelo: (s1.bosses + s1.bossFail) - (st0.bosses + st0.bossFail), choques: s1.shocks - st0.shocks, roubos: s1.stolen - st0.stolen, cortes: s1.cuts - st0.cuts }); }
+      { const s1 = p.S.stats; descidas.push({ dia: day, rod, eleg, dry0, legY, prof: G.reached / 20, seg: steps * DT, segDesc: downSteps * DT, bruto, perdido, duelo: (s1.bosses + s1.bossFail) - (st0.bosses + st0.bossFail), choques: s1.shocks - st0.shocks, roubos: s1.stolen - st0.stolen, cortes: s1.cuts - st0.cuts }); }
       const d = document.getElementById('resdbl'); if (ads && p.resOn && d && d.style.display !== 'none') { d.click(); idle(20); }
       closeUi(); return steps * DT;
     }
@@ -186,7 +181,6 @@ if (!quiet) console.table(runs[0].log);
     met.passeNivelFinal = runs.map(r => r.diaInfo.length ? r.diaInfo[r.diaInfo.length - 1].passe : 0);
     met.conquistas = runs.map(r => r.conquistas);
     const ab = {}; for (const d of di) for (const a of d.abertas) { const k = a.replace(/[0-9]+/g, '#'); ab[k] = (ab[k] || 0) + 1; } met.missoesAbertas = Object.entries(ab).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    met.pctPuxou = +(100 * all.filter(d => d.puxou).length / n).toFixed(1);
     met.rendaPorMin = Math.round(runs.reduce((a, r) => a + (r.final.earned || 0), 0) / actMin); }
   met.recusas = runs.map(r => r.recusas);
   met.premiadosPorHora = +(runs.reduce((a, r) => a + r.premiados, 0) / (actMin / 60)).toFixed(2);

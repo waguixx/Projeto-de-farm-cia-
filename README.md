@@ -110,8 +110,9 @@ Anúncio entre partidas (modo Leve, `--inter=7,5`, médio, 5 partidas, 14 dias):
 O que mudou em relação ao original, e por quê:
 
 - **Mar: 3.000 → 12.500 moedas.** No original o robô liberava o Mar em 3 min.
-- **Gelo: 450.000 → 400.000.** Com o custo antigo o Gelo só saía no segundo dia. O Lote 6 subiu de 280 mil para 400 mil
-  porque o Rio ficou mais rápido (abaixo) e o Gelo do médio caía para 40 min.
+- **Gelo: 450.000 → 500.000.** Com o custo antigo o Gelo só saía no segundo dia. O Lote 6 subiu de 280 mil para 400 mil
+  porque o Rio ficou mais rápido (abaixo) e o Gelo do médio caía para 40 min. Com o mergulho automático (2026-12-22) o lance
+  ficou ~13 s mais curto e o Gelo foi a 500 mil (robô: casual 49 min, médio 48 min).
 - **Renda offline: 100% → 35% (por até 4 h).** Era ela que liberava tudo: o Abismo saía no dia 3 quase sem jogar.
 - **Pérolas: raiz quadrada → potência 0,42.** A fórmula antiga dava +2100% no primeiro prestígio; agora fica perto de +200% aposentando por volta do dia 8.
 - **Aposentar cedo não compensa** (1 ou 2 pérolas logo ao liberar o Gelo): o jogo agora avisa isso na tela.
@@ -121,7 +122,7 @@ O que mudou em relação ao original, e por quê:
 - **Vara com curva mais suave no Rio (Lote 6):** cresce 1,45x por nível até o nível 12 (210 m, o chefão do Rio) e 1,6x depois.
 
 Limites da simulação: o robô joga de forma mais regular que uma pessoa, segue sempre a mesma regra de compra
-(compra o mais barato e para de gastar perto da meta do próximo mar) e só aperta SUBIR no perfil `puxa`.
+(compra o mais barato e para de gastar perto da meta do próximo mar). Não há mais botão de subir: no 2/2 da descida o anzol mergulha sozinho até o fundo.
 Duelos medidos à parte com `npm run sim -- --chefes`.
 
 ## Onde mexer nos números
@@ -134,5 +135,5 @@ Tudo em `src/game.js`:
 - `EVENTS`, `ACH`, `ITEMS`: eventos semanais, conquistas e itens. `PASS_XP`: pontos do passe; `RIO_VM`: valor dos peixes do Rio.
 - Em `src/save.ts`: `PASS_STEP` (pontos por nível do passe) e `WEEK_GOAL` (missões da meta da semana).
 
-Depois de mexer, rode `npm run build && npm run sim` para ver o efeito no ritmo. Opções do robô: `--perfil=casual|medio|bom|passivo|mergulhador|puxa`,
+Depois de mexer, rode `npm run build && npm run sim` para ver o efeito no ritmo. Opções do robô: `--perfil=casual|medio|bom|passivo|mergulhador`,
 `--seeds=5`, `--sessoes=1 --dia1=15 --dias=30` (jogador de 1 sessão por dia, para o passe), `--custos=mar,gelo,abismo` e `--achs`.

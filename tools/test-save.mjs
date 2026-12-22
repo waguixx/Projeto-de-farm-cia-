@@ -191,6 +191,29 @@ await run('save antigo sem rbSeen', v1, async p => { check('save antigo: rbSeen 
 await run('save antigo sem tutDc', v1, async p => { check('save antigo: tutDc = 0', await p.evaluate(() => __pesca.S.tutDc === 0)); });
 await run('tutDc inválido', { ...v1, tutDc: 'x' }, async p => { check('tutDc lixo: volta a 0', await p.evaluate(() => __pesca.S.tutDc === 0)); });
 await run('tutDc acima do teto', { ...v1, tutDc: 99 }, async p => { check('tutDc 99: fica em 3', await p.evaluate(() => __pesca.S.tutDc === 3)); });
+// Mergulho automático (Tribunal 2026-12-22): sem botão PUXAR; no 2/2 da descida o anzol mergulha sozinho até o fundo e sobe sozinho
+await run('mergulho automático no 2/2', { ...v1, tut: true, tut2: true, tutDc: 3 }, async p => {
+  check('PUXAR: #pull não existe no DOM', await p.evaluate(() => !document.getElementById('pull') && !document.querySelector('#pull, button[id*=pull]')));
+  const r = await p.evaluate(() => { const P = __pesca, G = P.G, DT = 1 / 60; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.genEnts(); P.startCast();
+    const o = { cap: P.cap(), dc: P.downCap(), dive0: G.dive };
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); o.espaco = G.phase; // espaço na descida não sobe mais
+    for (let k = 0; k < 20; k++) P.update(DT);
+    G.ents = G.ents.filter(e => e.kind === 'fish' && !e.legend).slice(0, 2); const def = P.SCENES[P.S.scene].fish[0];
+    G.ents.length = 0; for (let i = 0; i < 2; i++) G.ents.push({ kind: 'fish', def, gold: false, val: 1, x: G.hx, y: G.hy + 4 + i * 6, vx: 0, base: 0, r: 12, ph: 0, z: 1, face: 1 });
+    for (let k = 0; k < 6; k++) P.update(DT);
+    o.pegou = G.caught.length; o.msg = G.dcMsg; o.diveCedo = G.dive;
+    for (let k = 0; k < 30; k++) P.update(DT); o.dive = G.dive;
+    const y0 = G.hy, t0 = G.time; for (let k = 0; k < 30; k++) P.update(DT); o.vel = (G.hy - y0) / 0.5 / P.vDown(); o.tempo = +(t0 - G.time).toFixed(2);
+    let n = 0; while (G.phase === 'down' && n++ < 60 * 120) P.update(DT); o.subiu = G.phase; o.fundo = G.hy >= G.maxPx - 1 || G.time <= 0;
+    P.update(DT); o.diveSubida = G.dive; return o; });
+  check('mergulho: limite ativo (cap ≥ 3, descida 2)', r.cap >= 3 && r.dc === 2, JSON.stringify(r));
+  check('mergulho: espaço na descida não puxa mais', r.espaco === 'down');
+  check('mergulho: 2/2 dispara o aviso e espera 0,4 s', r.pegou === 2 && r.msg === true && r.dive0 === false && r.diveCedo === false && r.dive === true, JSON.stringify(r));
+  check('mergulho: desce 2x, com o tempo da linha correndo normal', Math.abs(r.vel - 2.0) < 0.05 && Math.abs(r.tempo - 0.5) < 0.02, JSON.stringify(r));
+  check('mergulho: sobe sozinho no fundo ou no fim do tempo', r.subiu === 'up' && r.fundo && r.diveSubida === false, JSON.stringify(r));
+  const r2 = await p.evaluate(() => { const P = __pesca, G = P.G; let n = 0; while (G.phase !== 'idle' && n++ < 60 * 120) P.update(1 / 60); P.closeResult(); P.closePanel(); P.genEnts(); P.startCast(); return { dive: G.dive, diveT: G.diveT }; });
+  check('mergulho: zera no lançamento seguinte', r2.dive === false && r2.diveT === 0, JSON.stringify(r2));
+});
 // Lote 5 (reapelação): seca de chefão (legDry) sobrevive a saves antigos/ruins
 await run('save antigo sem legDry', v1, async p => { check('save antigo: legDry = 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
 await run('legDry inválido', { ...v1, legDry: 'x' }, async p => { check('legDry lixo: volta a 0', await p.evaluate(() => __pesca.S.legDry === 0)); });

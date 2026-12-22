@@ -64,7 +64,7 @@ const SCENES=[
  {id:'mar',name:'Mar',cost:12500,mult:6,sky:'#ff9e6b',water:['#2b9fdc','#04173a'],wall:'#3a2f66',cut:'jelly',steal:'shark',cutName:'águas-vivas',stealName:'tubarões',
   fish:[F('sardinha','Sardinha',0,30,28,12,'#9db8d9','#4d6f9c','#f1f6fb'),F('robalo','Robalo',15,80,42,19,'#9db39a','#566b55','#f2f5ee'),F('atum','Atum',40,200,52,26,'#3567b0','#ffc928','#e6f1fb'),F('espada','Peixe-espada',80,450,58,20,'#5a69c4','#273590','#e9ebf8','bill'),F('marlim','Marlim-azul',130,1000,68,24,'#1572d3','#0a3f96','#e3f1fd','bill stripes')],
   leg:F('peixelua','Peixe-lua Real',200,20000,84,74,'#8fa3b8','#56687c','#eef3f7','spots')},
- {id:'gelo',name:'Gelo',cost:400000,mult:36,sky:'#123a66',water:['#3f8fb5','#050f2a'],wall:'#9fd6ee',cut:'jellyice',steal:'seal',cutName:'águas-vivas polares',stealName:'focas',
+ {id:'gelo',name:'Gelo',cost:500000,mult:36,sky:'#123a66',water:['#3f8fb5','#050f2a'],wall:'#9fd6ee',cut:'jellyice',steal:'seal',cutName:'águas-vivas polares',stealName:'focas',
   fish:[F('bacalhau','Bacalhau',0,180,40,19,'#a4897c','#6a4a3d','#f1e8e3','spots'),F('salmao','Salmão',15,450,48,21,'#ff8259','#b9350d','#ffe3d8','spots'),F('linguado','Linguado',40,1100,46,26,'#bda985','#86685b','#eadfc8','flat spots'),F('lanterna','Peixe-lanterna',80,2500,42,28,'#51447a','#2a2145','#8a7bb8','lantern'),F('lula','Lula gigante',130,6000,62,26,'#ee6b6b','#b92525','#ffd0d0','squid')],
   leg:F('narval','Narval',200,120000,104,34,'#a9bac6','#6c7f8c','#f3f7fa','horn spots')},
  {id:'abismo',name:'Abismo',cost:30000000,mult:220,sky:'#2b1645',water:['#25508f','#01030d'],wall:'#1a1033',cut:'jellydeep',steal:'shark2',cutName:'águas-vivas abissais',stealName:'tubarões-duende',
@@ -91,6 +91,8 @@ const depthMax=(l=S.up.rod)=>30+15*l, vDown=(l=S.up.sink)=>130+14*l, vUp=(l=S.up
 // GD-1 (Lote 5): na descida o anzol só aceita 2 peixes quando tem 3+ vagas; o resto fica para a subida.
 // Com anzol de 2 vagas (novato) nada muda. Anzol realmente cheio continua mandando subir (catchFish).
 const DOWN_CAP=2, downCap=()=>cap()>=3?DOWN_CAP:Infinity;
+// Mergulho automático (Tribunal 2026-12-22): no 2/2 da descida, 0,4 s após o aviso, o anzol desce DIVE vezes mais rápido até o fundo (ou o tempo acabar) e sobe sozinho
+const DIVE=2.0,DIVE_WAIT=.4;
 function canBite(){return G.caught.length<cap()&&!(G.phase==='down'&&G.caught.length>=downCap());}
 // V2a (Lote 5): o ladrão só persegue/rouba na subida; na descida o anzol (até 2 peixes) está a salvo dele
 const robbable=()=>G.caught.length>0&&G.phase!=='down';
@@ -320,19 +322,19 @@ function startCast(){
   ensureMissions();G.hits=0;G.recD=false;G.mile=0;AUDIO.setIntensity(1);
   G.boost={};if(G.mode!=='daily')for(const it of ITEMS)if(G.arm[it.k]&&S.items[it.k]>0){S.items[it.k]--;G.boost[it.k]=true;}G.arm={};
   G.phase='down';G.hx=TIPX;G.hy=0;G.caught=[];G.time=timeMax();G.shields=shieldsOf()+(G.boost.escudo?2:0);G.reached=0;G.castT=0;G.combo=0;G.comboT=9;G.maxCombo=0;
-  G.hearts=3;G.stun=0;G.freeze=0;G.tutPause=false;G.rev=0;G.revived=false;G.tutor=null;G.duel=null;G.dcMsg=false;G.hadDuel=false;
+  G.hearts=3;G.stun=0;G.freeze=0;G.tutPause=false;G.rev=0;G.revived=false;G.tutor=null;G.duel=null;G.dcMsg=false;G.hadDuel=false;G.dive=false;G.diveT=0;G.diveB=0;
   if(downCap()<cap()&&(S.tutDc||0)<3){S.tutDc=(S.tutDc||0)+1;G.dcTip=true;}else G.dcTip=false;
   {const L=G.ents.find(e=>e.legend&&!e.dead);if(L)banner('<b>SONAR: '+L.def.name+' a '+Math.round(L.y/PPM)+'\u00a0m!</b>Desça até lá para o duelo.',2600);}
   if(!S.tut){G.ents=G.ents.filter(e=>e.y>400);G.tutor=ent({kind:'cut',x:TIPX,y:290,vx:0,base:20,r:15,ph:0,z:1,face:1});G.ents.push(G.tutor);}
-  $('nav').style.display='none';$('pull').style.display='block';snd('cast');splash(TIPX);
+  $('nav').style.display='none';snd('cast');splash(TIPX);
 }
-function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';$('pull').style.display='none';snd('reel');}}
+function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';G.dive=false;G.diveT=0;snd('reel');}}
 function endCast(total){
   // seca de chefão (Lote 5): conta descidas que podiam ter chefão e não tiveram duelo; a Pesca do Dia não entra
   if(G.mode!=='daily'&&depthMax()>=SCENES[S.scene].leg.min+5&&!G.hadDuel)S.legDry=Math.min(99,(S.legDry||0)+1);
   if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best){S.daily.best=total||0;S.daily.scene=S.scene;}}
   AUDIO.setIntensity(0);G.mode=null;G.phase='idle';G.hy=0;G.hx=TIPX;G.stun=0;G.tutPause=false;G.rev=0;G.duel=null;genEnts();
-  $('nav').style.display='flex';$('pull').style.display='none';S.casts++;IN().c++;G.boost={};checkAch();updateHud();save();
+  $('nav').style.display='flex';S.casts++;IN().c++;G.boost={};checkAch();updateHud();save();
   if(S.casts>=12&&!S.starter&&!S.starterSeen){S.starterSeen=true;S.coinDot=true;$('cdot').style.display='block';save();}
 }
 let legCard=null;
@@ -411,7 +413,7 @@ function catchFish(e){
   else if(e.gold){G.pop={text:'DOURADO!',life:1,col:'#ffd23f'};G.slow=.3;G.flash=.2;burst(e.x,e.y,14,'#fff3a6',170,'star');snd('gold');buzz(60);S.stats.gold++;}
   else{if(G.combo>1)G.pop={text:'COMBO x'+G.combo,life:.9,col:'#7ef0ff'};snd('catch',G.combo);buzz(15);}
   if(G.caught.length>=cap()){addFloat(G.hx,G.hy-36,'ANZOL CHEIO!','#ffd23f',17);if(G.phase==='down')goUp();}
-  else if(G.phase==='down'&&!G.dcMsg&&G.caught.length>=downCap()){G.dcMsg=true;const f=addFloat(W/2,178,DOWN_CAP+'/'+DOWN_CAP+' · PESQUE NA SUBIDA!','#ffd23f',17);f.scr=true;f.life=1.8;}
+  else if(G.phase==='down'&&!G.dcMsg&&G.caught.length>=downCap()){G.dcMsg=true;G.diveT=DIVE_WAIT;const f=addFloat(W/2,178,DOWN_CAP+'/'+DOWN_CAP+' · MERGULHO ATÉ O FUNDO!','#ffd23f',17);f.scr=true;f.life=1.8;}
 }
 const DUELS=['mash','timing','stopgo','sides'];
 function newZone(d){d.z=.2+Math.random()*.6;}
@@ -527,7 +529,9 @@ function update(rdt){
     if(G.stun>0)G.stun-=dt;
     else if(G.phase==='down'){
       if(!S.tut&&G.tutor&&!G.tutor.dead){if(G.hy>G.tutor.y+40)S.tut=true;else if(G.hy>=G.tutor.y-120&&Math.abs(G.hx-TIPX)<=55)G.tutPause=true;}
-      if(!G.tutPause){G.hy+=vDown()*dt;G.time-=dt;G.reached=Math.max(G.reached,G.hy);const mm=Math.floor(G.hy/PPM/50);if(mm>G.mile){G.mile=mm;addFloat(W/2,G.hy+70,(mm*50)+' m!','#bff3ff',20);snd('near');}
+      if(!G.tutPause){if(G.diveT>0&&(G.diveT-=dt)<=0)G.dive=true;
+        if(G.dive&&(G.diveB-=dt)<=0){G.diveB=.1;burst(G.hx+(Math.random()-.5)*14,G.hy-6,3,'rgba(220,248,255,.85)',50,'dot',-140);}
+        G.hy+=vDown()*(G.dive?DIVE:1)*dt;G.time-=dt;G.reached=Math.max(G.reached,G.hy);const mm=Math.floor(G.hy/PPM/50);if(mm>G.mile){G.mile=mm;addFloat(W/2,G.hy+70,(mm*50)+' m!','#bff3ff',20);snd('near');}
         if(!G.recD&&S.best.depth>=20&&G.hy/PPM>S.best.depth+1){G.recD=true;G.pop={text:'RECORDE DE FUNDURA!',life:1.2,col:'#7ef0ff'};snd('shield');buzz(30);}
         if(G.hy>=G.maxPx||G.time<=0)goUp();}
     }else{G.hy-=vUp()*dt;if(G.hy<=0){finish();return;}}
@@ -1078,7 +1082,7 @@ function draw(){
     if(G.mode==='daily')txt(c,'PESCA DO DIA',W/2,136,14,'#ffd23f','#0b3a4a');
     if(G.phase==='down'&&downCap()<cap()&&!G.duel){const k=Math.min(G.caught.length,DOWN_CAP);txt(c,'DESCIDA '+k+'/'+DOWN_CAP,W/2,G.mode==='daily'?154:136,fz(13),k>=DOWN_CAP?'#ffd23f':'#bff3ff','#0b3a4a');}
     c.restore();
-    if((S.casts<4||G.dcTip)&&!G.tutPause&&!G.duel&&performance.now()>=bannerTill){const lim=downCap()<cap(),s=G.phase==='down'?(lim?'DESÇA FUNDO! SÓ '+DOWN_CAP+' PEIXES NA DESCIDA':'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS'):'PEGUE MAIS PEIXES NA SUBIDA!';
+    if((S.casts<4||G.dcTip)&&!G.tutPause&&!G.duel&&performance.now()>=bannerTill){const lim=downCap()<cap(),s=G.phase==='down'?(lim?'SÓ '+DOWN_CAP+' NA DESCIDA, O RESTO NA SUBIDA!':'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS'):'PEGUE MAIS PEIXES NA SUBIDA!';
       let z=16;c.font=z+'px '+FONT;const mw=Math.min(W-20,320);while(z>fz(11)&&c.measureText(s).width>mw){z--;c.font=z+'px '+FONT;}z=Math.max(z,F12);txt(c,s,W/2,H*.8,z,'#fff','#0b3a4a');}
   }
   if(G.pop){const l=G.pop.life,s=30+Math.max(0,l-.7)*40;c.globalAlpha=Math.min(1,l*2.5);c.textAlign='center';txt(c,G.pop.text,W/2,H*.3-(1-l)*18,s,G.pop.col,'#0b2a3a');c.globalAlpha=1;}
@@ -1274,7 +1278,6 @@ $('coinbtn').addEventListener('click',()=>{if(G.phase==='idle')openPanel('coins'
 $('gift').addEventListener('click',()=>{if(G.phase==='idle')openPanel('gift');});
 $('desafio').addEventListener('click',()=>{if(G.phase==='idle')openPanel('desafio');});
 $('cfgbtn').addEventListener('click',()=>{if(G.phase==='idle')openPanel('config');});
-$('pull').addEventListener('click',goUp);
 $('resok').addEventListener('click',closeResult);
 $('resnoads').addEventListener('click',()=>{clearInterval(resTimer);resTimer=0;closeResult(true);if(!panel)openPanel('coins');});
 $('result').addEventListener('click',e=>{if(e.target===$('result'))closeResult();});
@@ -1297,7 +1300,7 @@ cv.addEventListener('pointermove',e=>{
   G.hx=Math.max(26,Math.min(W-26,G.hx));lastX=x;
 });
 const up=()=>{lastX=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-window.addEventListener('keydown',e=>{if(G.duel&&G.duel.k==='sides'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){duelTap(e.key==='ArrowLeft'?0:W);return;}if(e.key==='ArrowLeft')keys.l=true;else if(e.key==='ArrowRight')keys.r=true;else if(e.key===' '){if(G.duel)duelTap();else if(G.phase==='idle'&&!panel&&tapCastOk())startCast();else goUp();}});
+window.addEventListener('keydown',e=>{if(G.duel&&G.duel.k==='sides'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){duelTap(e.key==='ArrowLeft'?0:W);return;}if(e.key==='ArrowLeft')keys.l=true;else if(e.key==='ArrowRight')keys.r=true;else if(e.key===' '){if(G.duel)duelTap();else if(G.phase==='idle'&&!panel&&tapCastOk())startCast();}});
 window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;else if(e.key==='ArrowRight')keys.r=false;});
 
 /* ================= INÍCIO ================= */
