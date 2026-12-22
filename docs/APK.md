@@ -12,7 +12,7 @@ anúncios e compras está em `src/platform.ts`, desligado por padrão (modo test
 Precisa de Node 20+, Android Studio e JDK 17 no seu computador.
 
 ```bash
-cd pesca-arcade
+cd Projeto-de-farm-cia-   # a pasta do repositório
 npm install
 npm run android:init     # instala o Capacitor e os plugins e cria a pasta android/
 npm run android:sync     # build do jogo + copia para o projeto Android

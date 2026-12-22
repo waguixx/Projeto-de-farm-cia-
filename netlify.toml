@@ -1,4 +1,4 @@
-# Netlify: aponte o site para a pasta pesca-arcade e ele faz o build sozinho.
+# Netlify: importe o repositório (Base directory vazio) e ele faz o build sozinho.
 [build]
   command = "npm ci && npm run build"
   publish = "dist"

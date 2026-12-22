@@ -35,17 +35,16 @@ O conteúdo de `dist/` é tudo o que precisa ir para o ar: `index.html`, `manife
 2. Arraste a pasta `dist` para a página. Em segundos sai um endereço `https://nome.netlify.app`.
 3. Em **Site configuration > Change site name**, escolha o nome.
 
-Para atualizar sozinho a cada commit: **Add new site > Import an existing project**, escolha o repositório
-e informe **Base directory** `pesca-arcade`. O `netlify.toml` já tem o comando de build e a pasta.
+Para atualizar sozinho a cada commit: **Add new site > Import an existing project** e escolha o repositório
+(deixe **Base directory** vazio). O `netlify.toml` já tem o comando de build e a pasta.
 
 ### GitHub Pages
 
-O ideal é o jogo ter um repositório só dele (este aqui é o da Farmácia Clara).
+Este repositório agora é só do jogo (o código da farmácia foi removido; continua no histórico do git).
 
-1. Crie um repositório, por exemplo `pesca-arcade`, e envie o conteúdo desta pasta.
-2. Copie `docs/github-pages.yml` para `.github/workflows/pesca-arcade.yml` (ajuste os dois caminhos comentados).
-3. Em **Settings > Pages**, escolha **Source: GitHub Actions**.
-4. A cada push na `main` o jogo é publicado em `https://seu-usuario.github.io/pesca-arcade/`.
+1. Copie `docs/github-pages.yml` para `.github/workflows/pages.yml`.
+2. Em **Settings > Pages**, escolha **Source: GitHub Actions**.
+3. A cada push na `main` o jogo é publicado em `https://seu-usuario.github.io/<nome-do-repositorio>/`.
 
 Sem Actions: envie só o conteúdo de `dist/` para a raiz de um repositório e, em **Settings > Pages**,
 escolha **Deploy from a branch**.

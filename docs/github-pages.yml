@@ -1,5 +1,5 @@
 # Exemplo de publicação automática no GitHub Pages.
-# Copie este arquivo para .github/workflows/pesca-arcade.yml no repositório do jogo
+# Copie este arquivo para .github/workflows/pages.yml
 # e, em Settings > Pages, escolha "Source: GitHub Actions".
 name: Publicar Pesca Arcade
 on:
@@ -15,9 +15,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    defaults:
-      run:
-        working-directory: pesca-arcade   # apague esta linha se o jogo estiver na raiz do repositório
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +24,6 @@ jobs:
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: pesca-arcade/dist           # use "dist" se o jogo estiver na raiz
+          path: dist
       - id: deployment
         uses: actions/deploy-pages@v4
