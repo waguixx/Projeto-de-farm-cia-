@@ -120,7 +120,7 @@ const ECO={offEff:.35,offHours:4,pearlDiv:2e5,pearlExp:.42,pearlBonus:.1};
 const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
-  tut:false,tut2:false,starter:false,starterSeen:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
+  tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
   maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
@@ -268,17 +268,16 @@ function startCast(){
   G.phase='down';G.hx=TIPX;G.hy=0;G.caught=[];G.time=timeMax();G.shields=shieldsOf()+(G.boost.escudo?2:0);G.reached=0;G.castT=0;G.combo=0;G.comboT=9;G.maxCombo=0;
   G.hearts=3;G.stun=0;G.freeze=0;G.tutPause=false;G.rev=0;G.revived=false;G.tutor=null;G.duel=null;
   if(!S.tut){G.ents=G.ents.filter(e=>e.y>400);G.tutor={kind:'cut',x:TIPX,y:290,vx:0,base:20,r:15,ph:0,z:1,face:1};G.ents.push(G.tutor);}
-  $('nav').style.display='none';$('pull').style.display='block';$('dbl').style.display='none';snd('cast');splash(TIPX);
+  $('nav').style.display='none';$('pull').style.display='block';snd('cast');splash(TIPX);
 }
 function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';$('pull').style.display='none';snd('reel');}}
 function endCast(total){
   if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best)S.daily.best=total||0;}
   AUDIO.setIntensity(0);G.mode=null;G.phase='idle';G.hy=0;G.hx=TIPX;G.stun=0;G.tutPause=false;G.rev=0;G.duel=null;genEnts();
   $('nav').style.display='flex';$('pull').style.display='none';S.casts++;G.boost={};checkAch();updateHud();save();
-  if(S.casts>=12&&!S.starter&&!S.starterSeen){S.starterSeen=true;setTimeout(()=>{if(G.phase==='idle'&&!panel&&!adOn&&!resOn)openPanel('coins');},1800);}
+  if(S.casts>=12&&!S.starter&&!S.starterSeen){S.starterSeen=true;S.coinDot=true;$('cdot').style.display='block';save();}
 }
-let dblAmt=0,dblT=0,legCard=null;
-function offerDouble(v){dblAmt=v;S.lastDbl=S.casts;const b=$('dbl');b.textContent=(S.noads?'Dobrar grátis: +':'Ver vídeo e dobrar: +')+fmt(v);b.style.display='block';clearTimeout(dblT);dblT=setTimeout(()=>{b.style.display='none';},6500);}
+let legCard=null;
 function finish(){
   let total=0;const news=[];let leg=null;
   for(const c of G.caught){total+=c.val;const a=S.album[c.def.id]||(S.album[c.def.id]={n:0,g:0});if(!a.n)news.push(c.def.name);a.n++;if(c.gold)a.g++;if(c.legend){leg=c;S.best.legend++;}}
@@ -901,9 +900,9 @@ function draw(){
 /* ================= INTERFACE ================= */
 let lastMute=null;
 function updateHud(){$('coins').textContent=fmt(S.coins);const r=rate();$('rate').innerHTML=(S.pearls?'⦿ +'+Math.round((pm()-1)*100)+'%<br>':'')+(S.x2?'x2 ':'')+(r?'+'+(r<10?r.toFixed(1):fmt(r))+'/s':'');
-  ensureMissions();ensureDaily();$('mdot').style.display=S.missions.list.some(m=>!m.done)?'block':'none';$('gdot').style.display=chestReady()||dailyReady()?'block':'none';$('ddot').style.display=S.daily.tries<3?'block':'none';}
+  ensureMissions();ensureDaily();$('mdot').style.display=S.missions.list.some(m=>!m.done)?'block':'none';$('gdot').style.display=chestReady()||dailyReady()?'block':'none';$('ddot').style.display=S.daily.tries<3?'block':'none';$('cdot').style.display=S.coinDot?'block':'none';}
 let panel=null,pend=null;
-function openPanel(p){panel=p;render();$('mbody').scrollTop=0;$('modal').classList.add('on');snd('ui');}
+function openPanel(p){panel=p;if(p==='coins'&&S.coinDot){S.coinDot=false;$('cdot').style.display='none';}render();$('mbody').scrollTop=0;$('modal').classList.add('on');snd('ui');}
 function closePanel(){panel=null;$('modal').classList.remove('on');}
 function hms(ms){const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+'h ':'')+String(m).padStart(2,'0')+'m '+String(x).padStart(2,'0')+'s';}
 const scBadge=s=>'<div class="ic sc" style="background:linear-gradient('+s.sky+' 0 44%,'+s.water[0]+' 44%,'+s.water[1]+')"></div>';
@@ -1040,10 +1039,9 @@ $('resok').addEventListener('click',closeResult);
 $('result').addEventListener('click',e=>{if(e.target===$('result'))closeResult();});
 $('resdbl').addEventListener('click',()=>{if(!resData||resData.doubled)return;const r=resData,v=r.total;$('resdbl').style.display='none';showAd(()=>{S.coins+=v;S.earned+=v;r.doubled=true;coinFly(12);if(resOn)resCount(v,v*2);});});
 $('resshare').addEventListener('click',()=>{if(resData)shareCard(resData.leg?'legend':resData.daily?'daily':'record');});
-$('dbl').addEventListener('click',()=>{$('dbl').style.display='none';const v=dblAmt;showAd(()=>{S.coins+=v;banner('<b>+'+fmt(v)+' moedas</b>Lucro da pescaria dobrado!');coinFly(12);jingle([660,880,1100]);});});
 $('revyes').addEventListener('click',()=>{if(!(G.rev>0))return;$('rev').style.display='none';showAd(()=>{G.rev=0;G.revived=true;G.hearts=1;G.stun=0;banner('<b>Pescaria salva!</b>Leve tudo até o barco.',1800);});});
 $('revno').addEventListener('click',()=>{if(!(G.rev>0))return;$('rev').style.display='none';G.rev=0;lineCut();});
-$('play').addEventListener('click',()=>{$('splash').style.display='none';musicStart();jingle([523,659,784]);if(dailyReady()||chestReady())openPanel('gift');});
+$('play').addEventListener('click',()=>{$('splash').style.display='none';musicStart();jingle([523,659,784]);if(S.casts>0&&(dailyReady()||chestReady()))openPanel('gift');});
 document.querySelectorAll('[data-ic]').forEach(el=>{el.insertAdjacentHTML('afterbegin',svg(el.dataset.ic));});
 setInterval(()=>{updateHud();if(panel==='shop'||panel==='scenes'||panel==='gift')render();},1000);
 setInterval(save,5000);

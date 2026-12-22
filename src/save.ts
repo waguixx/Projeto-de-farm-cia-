@@ -55,7 +55,7 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   S.streak = { day: str(st.day), n: int(st.n, 0, 0, 7) };
   S.skins = boolArr(j.skins, lim.skins);
   S.skin = int(j.skin, 0, 0, lim.skins - 1); if (!S.skins[S.skin]) S.skin = 0;
-  S.mute = bool(j.mute); S.x2 = bool(j.x2); S.noads = bool(j.noads); S.starter = bool(j.starter); S.starterSeen = bool(j.starterSeen);
+  S.mute = bool(j.mute); S.x2 = bool(j.x2); S.noads = bool(j.noads); S.starter = bool(j.starter); S.starterSeen = bool(j.starterSeen); S.coinDot = bool(j.coinDot);
   const played = S.casts > 0;
   S.tut = bool(j.tut, played); S.tut2 = bool(j.tut2, played);
   S.chestAt = num(j.chestAt); S.last = num(j.last, Date.now()); S.maxT = num(j.maxT, S.last);

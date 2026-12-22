@@ -1,3 +1,8 @@
 node_modules
 shots/tmp
 *.log
+# Android: chave de assinatura e saídas de release nunca entram no repositório
+*.jks
+*.keystore
+keystore.properties
+android/app/release/

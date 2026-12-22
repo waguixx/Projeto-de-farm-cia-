@@ -19,6 +19,7 @@ await run('save v1', v1, async p => {
   check('v1: moedas mantidas (+ ganho offline e conquistas)', s.coins >= 12345 && s.coins < 12345 + 60000, String(s.coins));
   check('v1: mar, melhorias, álbum, pérolas e visual mantidos', s.scene === 1 && s.up.rod === 6 && s.album.lambari.n === 30 && s.pearls === 1 && s.skin === 1 && s.best.fish === 160);
   check('v1: campos novos criados', s.v === 2 && typeof s.stats === 'object' && s.cfg.music === true && s.items.isca === 0);
+  check('v1: sem o selo da loja (campo coinDot novo, padrão falso)', s.coinDot === false);
   check('v1: conquistas antigas reconhecidas na primeira abertura', Object.keys(s.ach).length >= 5, Object.keys(s.ach).join(','));
 });
 await run('json corrompido sem cópia', '{"coins":12,"up":{"rod":', async p => {
@@ -64,6 +65,19 @@ await run('pausa ao sair do app', v1, async p => {
   check('pausa: a pescaria fica parada até tocar em Continuar', Math.abs(y1 - y0) < 1 && await p.evaluate(() => document.getElementById('pause').style.display === 'flex'), `${y0} -> ${y1}`);
   await p.evaluate(() => document.getElementById('pause').click()); await p.waitForTimeout(500);
   check('pausa: continua depois do toque', await p.evaluate(y => __pesca.G.hy > y + 5, y1));
+});
+await run('jogador novo: JOGAR', '', async p => {
+  await p.evaluate(() => document.getElementById('play').click()); await p.waitForTimeout(400);
+  check('jogador novo: JOGAR não abre Presentes por cima, só o ponto vermelho', await p.evaluate(() => !document.getElementById('modal').classList.contains('on') && document.getElementById('gdot').style.display === 'block'));
+  check('botão antigo de dobrar removido', await p.evaluate(() => !document.getElementById('dbl')));
+});
+await run('selo da loja (oferta inicial)', { ...v1, casts: 11, starter: false, starterSeen: false }, async p => {
+  await p.evaluate(() => { document.getElementById('play').click(); __pesca.closePanel(); __pesca.startCast(); });
+  await p.waitForTimeout(500); await p.evaluate(() => { __pesca.finish(); __pesca.closeResult(); }); await p.waitForTimeout(2200);
+  const st = await p.evaluate(() => ({ dot: __pesca.S.coinDot, vis: document.getElementById('cdot').style.display, modal: document.getElementById('modal').classList.contains('on'), gravado: JSON.parse(localStorage.getItem('pesca-arcade-v1')).coinDot }));
+  check('12ª pescaria: marca o selo na moeda sem abrir a loja por cima', st.dot === true && st.vis === 'block' && !st.modal && st.gravado === true, JSON.stringify(st));
+  await p.evaluate(() => __pesca.openPanel('coins'));
+  check('abrir a loja apaga o selo', await p.evaluate(() => __pesca.S.coinDot === false && document.getElementById('cdot').style.display === 'none'));
 });
 srv.close();
 console.log(fail ? `\n${fail} FALHA(S)` : '\nTodos os testes de robustez passaram.');
