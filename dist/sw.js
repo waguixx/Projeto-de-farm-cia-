@@ -1,6 +1,6 @@
 // Service worker do Pesca Arcade: deixa o jogo instalável e funcionando sem internet.
-// 60adb95217 é trocado no build por um identificador do conteúdo, então cada versão nova renova o cache.
-const CACHE = 'pesca-arcade-60adb95217';
+// e42130b3fd é trocado no build por um identificador do conteúdo, então cada versão nova renova o cache.
+const CACHE = 'pesca-arcade-e42130b3fd';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

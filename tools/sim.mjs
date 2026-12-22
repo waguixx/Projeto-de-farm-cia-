@@ -53,7 +53,7 @@ async function jogar(seed, start = null, opt = {}) {
             continue; }
           if (e.kind === 'cut' && !(e.cool > 0) && dy > -30 && dy < 95 && Math.abs(dx) < 52) dodge = dx >= 0 ? -1 : 1;
           else if (e.kind === 'steal' && !e.fed && robbable() && dy > -30 && dy < 70 && Math.abs(dx) < 60) dodge = dodge || (dx >= 0 ? -1 : 1);
-          else if (e.kind === 'fish' && !full && dy > 8 && dy < 260) { const sc = (e.val || 1) / (1 + dy / 60) / (1 + Math.abs(dx) / 90) * (e.legend ? 0.6 : 1); if (sc > bs) { bs = sc; best = e; } }
+          else if (e.kind === 'fish' && (e.legend || !full) && dy > 8  /* o chefão pode ser pego mesmo com a descida cheia (2/2), como no jogo */ && dy < 260) { const sc = (e.val || 1) / (1 + dy / 60) / (1 + Math.abs(dx) / 90) * (e.legend ? 0.6 : 1); if (sc > bs) { bs = sc; best = e; } }
         }
         noiseT -= DT; if (noiseT <= 0) { noiseT = 0.35 + rnd() * 0.4; noise = (rnd() - 0.5) * 2 * cfg.erro; }
         let tx = G.hx; if (cfg.passivo) tx = G.hx; else if (dodge) tx = G.hx + dodge * 80; else if (best) tx = best.x + noise;
@@ -141,6 +141,12 @@ if (!quiet) console.table(runs[0].log);
   met.duelosPorHoraMed = +(sum('duelo') / (actMin / 60)).toFixed(2);
   met.maiorSeca = runs.map(r => { let run = 0, mx = 0; for (const d of r.descidas) { if (!d.eleg) continue; if (d.duelo > 0) run = 0; else mx = Math.max(mx, ++run); } return mx; });
   met.descidasElegiveis = runs.map(r => r.descidas.filter(d => d.eleg).length);
+  // b2/b1 (Lote 5): duelos por descida elegível; maior sequência de descidas elegíveis sem o chefão APARECER (assert ≤10)
+  { const el = all.filter(d => d.eleg); met.duelosPorDescElegivel = +(el.reduce((a, d) => a + d.duelo, 0) / (el.length || 1)).toFixed(4);
+    met.aparicoesPorDescElegivel = +(el.filter(d => d.legY >= 0).length / (el.length || 1)).toFixed(4); }
+  met.maiorSecaAparicao = runs.map(r => { let run = 0, mx = 0; for (const d of r.descidas) { if (!d.eleg) continue; if (d.legY >= 0) run = 0; else mx = Math.max(mx, ++run); } return mx; });
+  met.assertB2 = met.maiorSecaAparicao.every(x => x <= 10) ? 'OK' : 'FALHOU';
+  if (met.assertB2 !== 'OK') console.log('ASSERT b2 FALHOU: mais de 10 descidas elegíveis seguidas sem o chefão aparecer', met.maiorSecaAparicao);
   met.bruto = Math.round(sum('bruto')); met.perdido = Math.round(sum('perdido')); met.pctPerdido = +(100 * sum('perdido') / (sum('bruto') || 1)).toFixed(2);
   met.segDescida = +(sum('segDesc') / n).toFixed(1); met.segDescidaD2a14 = +(d214.reduce((a, d) => a + d.segDesc, 0) / (d214.length || 1)).toFixed(1); met.segLance = +(sum('seg') / n).toFixed(1);
   met.minAtivoTotal = +actMin.toFixed(1);

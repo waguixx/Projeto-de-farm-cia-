@@ -60,7 +60,7 @@ const SCENES=[
  {id:'rio',name:'Rio',cost:0,mult:1,sky:'#8fd3ff',water:['#4cc7cc','#08343d'],wall:'#1d4a3a',cut:'eel',steal:'piranha',cutName:'enguias elétricas',stealName:'piranhas',
   fish:[F('lambari','Lambari',0,5,28,13,'#c9d6dc','#ffb347','#f4f8fa'),F('tilapia','Tilápia',15,12,36,20,'#8fa7b3','#4f6b78','#e4edf0','stripes'),F('pacu','Pacu',40,30,38,29,'#6f8793','#3e5560','#f0625a'),F('tucunare','Tucunaré',80,70,48,22,'#c3cf3a','#ff7a3d','#fff6c2','stripes'),F('pirarucu','Pirarucu',130,160,68,22,'#5f7a61','#c62828','#f1a39b','spots')],
   leg:F('jau','Jaú Gigante',200,3000,104,42,'#7a6450','#44342a','#e1cfb1','whiskers spots')},
- {id:'mar',name:'Mar',cost:14000,mult:6,sky:'#ff9e6b',water:['#2b9fdc','#04173a'],wall:'#3a2f66',cut:'jelly',steal:'shark',cutName:'águas-vivas',stealName:'tubarões',
+ {id:'mar',name:'Mar',cost:12500,mult:6,sky:'#ff9e6b',water:['#2b9fdc','#04173a'],wall:'#3a2f66',cut:'jelly',steal:'shark',cutName:'águas-vivas',stealName:'tubarões',
   fish:[F('sardinha','Sardinha',0,30,28,12,'#9db8d9','#4d6f9c','#f1f6fb'),F('robalo','Robalo',15,80,42,19,'#9db39a','#566b55','#f2f5ee'),F('atum','Atum',40,200,52,26,'#3567b0','#ffc928','#e6f1fb'),F('espada','Peixe-espada',80,450,58,20,'#5a69c4','#273590','#e9ebf8','bill'),F('marlim','Marlim-azul',130,1000,68,24,'#1572d3','#0a3f96','#e3f1fd','bill stripes')],
   leg:F('peixelua','Peixe-lua Real',200,20000,84,74,'#8fa3b8','#56687c','#eef3f7','spots')},
  {id:'gelo',name:'Gelo',cost:280000,mult:36,sky:'#123a66',water:['#3f8fb5','#050f2a'],wall:'#9fd6ee',cut:'jellyice',steal:'seal',cutName:'águas-vivas polares',stealName:'focas',
@@ -84,6 +84,12 @@ const SKINS=[{n:'Clássico',hull:'#e5483b',trim:'#ffffff',cost:0},{n:'Banana',hu
 const AUXC=['#42a5f5','#ab47bc','#26a69a','#ff7043','#ec407a','#8d6e63'],AUXX=[258,316,38,288,338,14];
 const depthMax=(l=S.up.rod)=>30+15*l, vDown=(l=S.up.sink)=>130+14*l, vUp=(l=S.up.reel)=>170+28*l, cap=(l=S.up.hook)=>2+l,
       timeMax=(l=S.up.line)=>10+1.5*l, shieldsOf=(l=S.up.line)=>l>=7?2:l>=3?1:0;
+// GD-1 (Lote 5): na descida o anzol só aceita 2 peixes quando tem 3+ vagas; o resto fica para a subida.
+// Com anzol de 2 vagas (novato) nada muda. Anzol realmente cheio continua mandando subir (catchFish).
+const DOWN_CAP=2, downCap=()=>cap()>=3?DOWN_CAP:Infinity;
+function canBite(){return G.caught.length<cap()&&!(G.phase==='down'&&G.caught.length>=downCap());}
+// V2a (Lote 5): o ladrão só persegue/rouba na subida; na descida o anzol (até 2 peixes) está a salvo dele
+const robbable=()=>G.caught.length>0&&G.phase!=='down';
 const UPS=[
  {k:'rod',name:'Vara',ic:'rod',base:25,g:1.6,max:1e9,label:'Profundidade',val:l=>depthMax(l)+' m'},
  {k:'sink',name:'Chumbada',ic:'sink',base:30,g:1.65,max:15,label:'Descida',val:l=>(vDown(l)/PPM).toFixed(1)+' m/s'},
@@ -122,7 +128,7 @@ const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
   tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
-  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[]};
+  maxT:0,tutDc:0,legDry:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[]};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
   S=r.state;loadStatus=r.status;if(S.rank<0)S.rank=rankOf(S.best.fish);}
@@ -241,7 +247,7 @@ function shareText(){return'Pesca Arcade, meus recordes:\nMelhor pescaria: '+fmt
 function dailyText(){ensureDaily();const d=new Date();return'Pesca do Dia '+d.getDate()+'/'+(d.getMonth()+1)+' no Pesca Arcade: fiz '+fmt(S.daily.best)+' moedas no '+SCENES[S.scene].name+'! O mar é o mesmo para todo mundo hoje. Consegue me passar?';}
 
 /* ================= JOGO ================= */
-const G={phase:'idle',hx:TIPX,hy:0,caught:[],time:0,shields:0,ents:[],maxPx:0,reached:0,camY:-SKY,t:0,rt:0,floats:[],shake:0,castT:0,boatAcc:0,boatTick:0,combo:0,comboT:9,maxCombo:0,slow:0,flash:0,pop:null,
+const G={phase:'idle',hx:TIPX,hy:0,caught:[],time:0,shields:0,ents:[],maxPx:0,reached:0,camY:-SKY,camK:0,dcMsg:false,dcTip:false,hadDuel:false,t:0,rt:0,floats:[],shake:0,castT:0,boatAcc:0,boatTick:0,combo:0,comboT:9,maxCombo:0,slow:0,flash:0,pop:null,
   hearts:3,stun:0,freeze:0,tutPause:false,rev:0,revived:false,tutor:null,duel:null,mode:null,arm:{},boost:{},punch:0,hits:0};
 const P=[],CO=[],FL=[];
 const hash=k=>{const v=Math.sin(k*127.1+3.3)*43758.5453;return v-Math.floor(v);};
@@ -278,7 +284,10 @@ function genEnts(seeded){
       out.push({kind:'fish',def,gold,val:Math.round(val),x,y,vx:dir*sp,base:sp,shy:rank>=3||gold,r:rad,ph,z});
       if(rank===0&&!gold&&R()<.5)for(let k=1;k<=2;k++)out.push({kind:'fish',def,gold:false,val:bv,x:Math.max(40,Math.min(W-40,x-dir*k*24)),y:y+(k%2?10:-9),vx:dir*sp,base:sp,shy:false,r:rad,ph:R()*6,z});}
   }
-  if(depthMax()>=sc.leg.min+5&&R()<(ev('chefe')?.44:.22)){const y=(sc.leg.min+R()*(depthMax()-sc.leg.min-3))*PPM;
+  // chefão (Lote 5): chance menor (.16/.08) e garantia: após 9 descidas elegíveis sem duelo, ele aparece perto do topo da zona dele.
+  // A Pesca do Dia (com semente) não usa a garantia, para o mar continuar igual para todo mundo.
+  const legOk=depthMax()>=sc.leg.min+5,legForce=legOk&&!seeded&&(S.legDry||0)>=9;
+  if(legOk&&(legForce||R()<(ev('chefe')?.12:.06))){const y=(legForce?sc.leg.min+2+R()*Math.min(20,depthMax()-sc.leg.min-5):sc.leg.min+R()*(depthMax()-sc.leg.min-3))*PPM;
     out.push({kind:'fish',def:sc.leg,legend:true,gold:false,val:Math.round(sc.leg.val*(ev('chefe')?1.5:1)),x:W/2,y,vx:(R()<.5?-1:1)*110,base:110,shy:false,r:30,ph:0,z:1});}
   if(!S.tut2&&S.casts===0){const def=sc.fish[0];out.push({kind:'fish',def,gold:true,val:def.val*5,x:TIPX+70,y:470,vx:22,base:22,shy:false,r:12,ph:1,z:1.1});}
   for(const e of out)e.face=e.vx>=0?1:-1;
@@ -289,12 +298,16 @@ function startCast(){
   ensureMissions();G.hits=0;G.recD=false;G.mile=0;AUDIO.setIntensity(1);
   G.boost={};if(G.mode!=='daily')for(const it of ITEMS)if(G.arm[it.k]&&S.items[it.k]>0){S.items[it.k]--;G.boost[it.k]=true;}G.arm={};
   G.phase='down';G.hx=TIPX;G.hy=0;G.caught=[];G.time=timeMax();G.shields=shieldsOf()+(G.boost.escudo?2:0);G.reached=0;G.castT=0;G.combo=0;G.comboT=9;G.maxCombo=0;
-  G.hearts=3;G.stun=0;G.freeze=0;G.tutPause=false;G.rev=0;G.revived=false;G.tutor=null;G.duel=null;
+  G.hearts=3;G.stun=0;G.freeze=0;G.tutPause=false;G.rev=0;G.revived=false;G.tutor=null;G.duel=null;G.dcMsg=false;G.hadDuel=false;
+  if(downCap()<cap()&&(S.tutDc||0)<3){S.tutDc=(S.tutDc||0)+1;G.dcTip=true;}else G.dcTip=false;
+  {const L=G.ents.find(e=>e.legend&&!e.dead);if(L)banner('<b>SONAR: '+L.def.name+' a '+Math.round(L.y/PPM)+' m!</b>Desça até lá para o duelo.',2600);}
   if(!S.tut){G.ents=G.ents.filter(e=>e.y>400);G.tutor=ent({kind:'cut',x:TIPX,y:290,vx:0,base:20,r:15,ph:0,z:1,face:1});G.ents.push(G.tutor);}
   $('nav').style.display='none';$('pull').style.display='block';snd('cast');splash(TIPX);
 }
 function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';$('pull').style.display='none';snd('reel');}}
 function endCast(total){
+  // seca de chefão (Lote 5): conta descidas que podiam ter chefão e não tiveram duelo; a Pesca do Dia não entra
+  if(G.mode!=='daily'&&depthMax()>=SCENES[S.scene].leg.min+5&&!G.hadDuel)S.legDry=Math.min(99,(S.legDry||0)+1);
   if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best)S.daily.best=total||0;}
   AUDIO.setIntensity(0);G.mode=null;G.phase='idle';G.hy=0;G.hx=TIPX;G.stun=0;G.tutPause=false;G.rev=0;G.duel=null;genEnts();
   $('nav').style.display='flex';$('pull').style.display='none';S.casts++;G.boost={};checkAch();updateHud();save();
@@ -373,11 +386,12 @@ function catchFish(e){
   else if(e.gold){G.pop={text:'DOURADO!',life:1,col:'#ffd23f'};G.slow=.3;G.flash=.2;burst(e.x,e.y,14,'#fff3a6',170,'star');snd('gold');buzz(60);S.stats.gold++;}
   else{if(G.combo>1)G.pop={text:'COMBO x'+G.combo,life:.9,col:'#7ef0ff'};snd('catch',G.combo);buzz(15);}
   if(G.caught.length>=cap()){addFloat(G.hx,G.hy-36,'ANZOL CHEIO!','#ffd23f',17);if(G.phase==='down')goUp();}
+  else if(G.phase==='down'&&!G.dcMsg&&G.caught.length>=downCap()){G.dcMsg=true;addFloat(W/2,G.hy-36,DOWN_CAP+'/'+DOWN_CAP+' · PESQUE NA SUBIDA!','#ffd23f',17);}
 }
 const DUELS=['mash','timing','stopgo','sides'];
 function newZone(d){d.z=.2+Math.random()*.6;}
 function newSide(d){d.side=Math.random()<.5?-1:1;d.st=1.05;d.gap=.2;}
-function startDuel(e){AUDIO.setIntensity(2);snd('boss');const k=DUELS[S.scene]||'mash';
+function startDuel(e){AUDIO.setIntensity(2);snd('boss');G.hadDuel=true;S.legDry=0;const k=DUELS[S.scene]||'mash';
   G.duel={e,k,t:k==='mash'?7:k==='timing'?10:k==='stopgo'?11:12,p:k==='mash'?.38:k==='stopgo'?.1:0,decay:.2+.05*S.scene,m:.5,dir:1,z:.5,hw:.085,ph:'go',pt:1.6,side:1,st:1.5,gap:.3,bad:0};
   if(k==='timing')newZone(G.duel);if(k==='sides')newSide(G.duel);
   G.pop=null;G.flash=.3;G.shake=.4;buzz(150);}
@@ -431,13 +445,13 @@ function update(rdt){
   let dt=rdt;
   if(G.tutPause)dt=0;else if(G.duel)dt=rdt*.15;else if(G.freeze>0){G.freeze-=rdt;dt=0;}else if(G.slow>0){G.slow-=rdt;dt*=.3;}
   G.t+=dt;
-  const full=G.caught.length>=cap(),up=G.phase==='up';
+  const full=!canBite();
   for(const e of G.ents){
     if(e.dead||(G.duel&&e===G.duel.e))continue;
     if(cast){const dx=e.x-G.hx,dy=e.y-G.hy;
       if(G.boost.ima&&e.kind==='fish'&&!e.legend&&!full&&Math.abs(dy)<90&&Math.abs(dx)<125&&Math.abs(dx)>4){e.x-=(dx>0?1:-1)*70*dt;}
       else if(e.shy){if(!full&&Math.abs(dy)<64&&Math.abs(dx)<78){e.vx=(dx>=0?1:-1)*e.base*1.7;e.scare=.5;}else if(e.scare>0){e.scare-=dt;if(e.scare<=0)e.vx=(e.vx>=0?1:-1)*e.base;}}
-      else if(e.kind==='steal'&&!e.fed&&G.caught.length&&Math.abs(dy)<56&&Math.abs(dx)<140&&Math.abs(dx)>6)e.vx=(dx>0?-1:1)*e.base*1.25;}
+      else if(e.kind==='steal'&&!e.fed&&robbable()&&Math.abs(dy)<56&&Math.abs(dx)<140&&Math.abs(dx)>6)e.vx=(dx>0?-1:1)*e.base*1.25;}
     if(e.cool>0)e.cool-=dt;
     e.x+=e.vx*dt;if(e.x<30){e.x=30;e.vx=Math.abs(e.vx);}else if(e.x>W-30){e.x=W-30;e.vx=-Math.abs(e.vx);}
     const tf=e.vx>=0?1:-1;e.face=(e.face==null?tf:e.face)+(tf-(e.face==null?tf:e.face))*Math.min(1,dt*7);
@@ -456,19 +470,21 @@ function update(rdt){
       if(e.near===1&&dyA>46){e.near=2;if(G.phase==='down')G.time=Math.min(timeMax(),G.time+.5);addFloat(G.hx,G.hy-22,'POR POUCO!','#7ef0ff',15);snd('near');}
       if(dyA>80)continue;
       const dx=e.x-G.hx,dy=eY(e)-G.hy,d2=dx*dx+dy*dy,r0=e.r*(e.z||1)+9;
-      if(e.kind!=='fish'&&!e.near&&!(e.cool>0)&&d2<(r0+15)*(r0+15)&&(e.kind==='cut'||(G.caught.length&&!e.fed)))e.near=1;
+      if(e.kind!=='fish'&&!e.near&&!(e.cool>0)&&d2<(r0+15)*(r0+15)&&(e.kind==='cut'||(robbable()&&!e.fed)))e.near=1;
       if(d2>r0*r0)continue;
       if(e.kind==='fish'){
         if(e.legend){startDuel(e);break;}
-        if(G.caught.length<cap())catchFish(e);
+        if(canBite())catchFish(e); // sem vaga agora (limite da descida): o peixe passa por trás
       }else if(e.kind==='cut'){
         if(e.cool>0)continue;e.near=3;shock(e);if(G.phase==='idle'||G.rev>0)return;
-      }else if(e.kind==='steal'&&!e.fed&&G.caught.length){
+      }else if(e.kind==='steal'&&!e.fed&&robbable()){
         e.fed=true;e.near=3;const lost=G.caught.pop();G.shake=.25;G.combo=0;addFloat(e.x,e.y-12,'Roubou '+lost.def.name+'!','#ff8a80',15);burst(e.x,e.y,8,'#ff8a80',120);snd('steal');buzz(60);S.stats.stolen++;G.hits=(G.hits||0)+1;
       }
     }
   }
-  const target=G.phase==='idle'?-SKY:Math.max(-SKY,G.hy-H*.42);
+  // subida: a câmera mostra mais água acima do anzol (onde estão os peixes a pegar), com transição suave (~0,35 s)
+  G.camK+=((G.phase==='up'?1:0)-G.camK)*Math.min(1,rdt*8.5);
+  const target=G.phase==='idle'?-SKY:Math.max(-SKY,G.hy-H*(.42+.24*G.camK));
   G.camY+=(target-G.camY)*Math.min(1,rdt*8);
   for(const f of G.floats){f.life-=rdt*.8;f.y-=34*rdt;}
   {const F=G.floats;let j=0;for(let i=0;i<F.length;i++)if(F[i].life>0)F[j++]=F[i];F.length=j;}
@@ -896,13 +912,14 @@ function draw(){
   c.textAlign='left';c.font='700 11px Fredoka,system-ui,sans-serif';
   for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.1)';c.fillRect(34,y,W-68,1);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
   {const y=G.maxPx-cam;if(y<H+20){if(!LIMG){LIMG=c.createLinearGradient(0,0,0,60);LIMG.addColorStop(0,'rgba(0,0,0,.15)');LIMG.addColorStop(1,'rgba(0,0,0,.6)');}c.save();c.translate(0,y);c.fillStyle=LIMG;c.fillRect(0,0,W,H);c.restore();c.textAlign='center';txt(c,'LIMITE DA VARA',W/2,y+22,14,'#ffd23f','rgba(0,0,0,.6)');}}
+  const dim=G.phase==='down'&&!canBite(); // peixes que não podem ser pegos agora passam esmaecidos
   for(const e of G.ents){if(e.dead)continue;const y=eY(e)-cam;if(y<-80||y>H+80||y<sy+24)continue;
     c.save();c.translate(e.x,y);
     if(e.legend)glow(c,0,0,10,q4(72+Math.sin(t*5)*8),'rgba(255,214,70,.55)');else if(e.gold)glow(c,0,0,4,34,'rgba(255,226,110,.5)');
     if(e===G.tutor&&G.tutPause){c.strokeStyle='rgba(255,82,82,'+(.55+Math.sin(G.rt*8)*.4)+')';c.lineWidth=4;c.beginPath();c.arc(0,4,32+Math.sin(G.rt*8)*4,0,7);c.stroke();}
     const fz=e.face==null?(e.vx>=0?1:-1):e.face,fs=Math.abs(fz)<.18?(fz<0?-.18:.18):fz,z=e.z||1;
     c.scale(fs*z,z);
-    if(e.kind==='fish'){c.rotate(Math.cos(t*1.7+e.ph)*.07);drawFish(c,e.def,e.gold,t*(e.scare>0?2.2:1)+e.ph,false);}
+    if(e.kind==='fish'){c.rotate(Math.cos(t*1.7+e.ph)*.07);if(dim&&!e.legend)c.globalAlpha=.55;drawFish(c,e.def,e.gold,t*(e.scare>0?2.2:1)+e.ph,false);}
     else{if(e.cool>0)c.globalAlpha=.45;drawHazard(c,e,t);}
     c.restore();}
   const dm=(d0+d1)/2,da=Math.min(sc.id==='abismo'?.72:.62,Math.max(0,(dm-(sc.id==='abismo'?20:55))/260));
@@ -975,7 +992,9 @@ function draw(){
     c.fillStyle='rgba(255,255,255,.2)';rr(c,W-12,140,5,H-290,2.5);c.fill();c.fillStyle='#ffd23f';c.beginPath();c.arc(W-9.5,140+(H-290)*Math.min(1,G.hy/G.maxPx),6,0,7);c.fill();c.strokeStyle='#0b3a4a';c.lineWidth=2;c.stroke();
     c.textAlign='center';
     if(G.mode==='daily')txt(c,'PESCA DO DIA',W/2,136,14,'#ffd23f','#0b3a4a');
-    if(S.casts<4&&!G.tutPause&&!G.duel)txt(c,G.phase==='down'?'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS':'PEGUE MAIS PEIXES NA SUBIDA!',W/2,H*.8,16,'#fff','#0b3a4a');
+    if(G.phase==='down'&&downCap()<cap()){const k=Math.min(G.caught.length,DOWN_CAP);txt(c,'DESCIDA '+k+'/'+DOWN_CAP,W/2,G.mode==='daily'?154:136,13,k>=DOWN_CAP?'#ffd23f':'#bff3ff','#0b3a4a');}
+    if((S.casts<4||G.dcTip)&&!G.tutPause&&!G.duel){const lim=downCap()<cap(),s=G.phase==='down'?(lim?'DESÇA FUNDO! SÓ '+DOWN_CAP+' PEIXES NA DESCIDA':'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS'):'PEGUE MAIS PEIXES NA SUBIDA!';
+      let z=16;c.font=z+'px '+FONT;const mw=Math.min(W-20,320);while(z>11&&c.measureText(s).width>mw){z--;c.font=z+'px '+FONT;}txt(c,s,W/2,H*.8,z,'#fff','#0b3a4a');}
   }
   if(G.pop){const l=G.pop.life,s=30+Math.max(0,l-.7)*40;c.globalAlpha=Math.min(1,l*2.5);c.textAlign='center';txt(c,G.pop.text,W/2,H*.3-(1-l)*18,s,G.pop.col,'#0b2a3a');c.globalAlpha=1;}
 }
@@ -1245,4 +1264,4 @@ resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
 window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;}};
+  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;}};

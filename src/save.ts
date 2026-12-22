@@ -87,6 +87,10 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   S.rbSeen = num(j.rbSeen, 0);
   // compras da loja já entregues (transactionId), para nunca entregar a mesma compra duas vezes; guarda as 50 últimas
   S.txDone = Array.isArray(j.txDone) ? j.txDone.filter((t: unknown) => typeof t === 'string' && t.length > 0 && t.length <= 300).slice(-50) : [];
+  // quantas descidas já mostraram a dica do limite da descida (Lote 5 / GD-1); para em 3
+  S.tutDc = int(j.tutDc, 0, 0, 3);
+  // descidas elegíveis seguidas sem duelo com o chefão (garantia do Lote 5); a 9ª força o chefão perto do topo
+  S.legDry = int(j.legDry, 0, 0, 99);
   const it = isObj(j.items) ? j.items : {};
   S.items = { isca: int(it.isca, 0, 0, 999), ima: int(it.ima, 0, 0, 999), escudo: int(it.escudo, 0, 0, 999) };
   return S;

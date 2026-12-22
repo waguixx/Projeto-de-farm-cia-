@@ -187,6 +187,14 @@ await run('relógio travado há 49 h (save)', { ...v1, ach: semConquistas, maxT:
   check('save com maxT +30 dias e rbSeen de 49 h: libera ao abrir', await p.evaluate(() => __pesca.S.rbSeen === 0 && __pesca.S.maxT <= Date.now() + 1000));
 });
 await run('save antigo sem rbSeen', v1, async p => { check('save antigo: rbSeen = 0', await p.evaluate(() => __pesca.S.rbSeen === 0)); });
+// Lote 5 (GD-1): dica do limite da descida conta até 3 e sobrevive a saves antigos/ruins
+await run('save antigo sem tutDc', v1, async p => { check('save antigo: tutDc = 0', await p.evaluate(() => __pesca.S.tutDc === 0)); });
+await run('tutDc inválido', { ...v1, tutDc: 'x' }, async p => { check('tutDc lixo: volta a 0', await p.evaluate(() => __pesca.S.tutDc === 0)); });
+await run('tutDc acima do teto', { ...v1, tutDc: 99 }, async p => { check('tutDc 99: fica em 3', await p.evaluate(() => __pesca.S.tutDc === 3)); });
+// Lote 5 (reapelação): seca de chefão (legDry) sobrevive a saves antigos/ruins
+await run('save antigo sem legDry', v1, async p => { check('save antigo: legDry = 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
+await run('legDry inválido', { ...v1, legDry: 'x' }, async p => { check('legDry lixo: volta a 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
+await run('legDry acima do teto', { ...v1, legDry: 999 }, async p => { check('legDry 999: fica em 99', await p.evaluate(() => __pesca.S.legDry === 99)); });
 // Lote 4: guarda de FPS só na sessão (ENG-8) e lowfx antes do WebGL (ENG-7)
 await run('lowfx=true de save antigo', { ...v1, cfg: { music: true, sfx: true, vib: true, lowfx: true } }, async p => {
   const r = await p.evaluate(() => ({ lowfx: __pesca.S.cfg.lowfx, ok: __pesca.waterOk, ctx: __pesca.waterCtx, gl: document.getElementById('gl').style.display }));
