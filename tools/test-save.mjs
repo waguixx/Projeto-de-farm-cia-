@@ -79,6 +79,46 @@ await run('selo da loja (oferta inicial)', { ...v1, casts: 11, starter: false, s
   await p.evaluate(() => __pesca.openPanel('coins'));
   check('abrir a loja apaga o selo', await p.evaluate(() => __pesca.S.coinDot === false && document.getElementById('cdot').style.display === 'none'));
 });
+// (os barcos auxiliares rendem moedas o tempo todo: 'não paga' = ganho menor que o baú, que vale no mínimo 150)
+// Lote 2: bolsa diária de vídeos premiados (baú e item), 6 por dia, também com Sem Anúncios
+const forcar = (p, act) => p.evaluate(a => { const b = document.querySelector(`#mbody [data-act="${a}"]`) || Object.assign(document.createElement('button'), { className: 'btn' }); b.dataset.act = a; b.disabled = false; if (!b.parentNode) document.getElementById('mbody').appendChild(b); b.click(); }, act);
+const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+await run('bolsa de vídeos: save antigo', v1, async p => {
+  check('save antigo sem adbag: 6 vídeos disponíveis hoje', await p.evaluate(() => __pesca.adLeft() === 6 && __pesca.S.adbag.n === 0));
+});
+await run('bolsa de vídeos: Sem Anúncios', { ...v1, noads: true, chestAt: Date.now() + 3600e3, adbag: { d: hoje(), n: 4 } }, async p => {
+  const pega = () => p.evaluate(() => ({ c: __pesca.S.coins, it: __pesca.S.items.isca + __pesca.S.items.ima + __pesca.S.items.escudo, n: __pesca.S.adbag.n }));
+  await p.evaluate(() => __pesca.openPanel('gift'));
+  check('botão do baú mostra quantos vídeos restam', await p.evaluate(() => /Abrir já \(2 hoje\)/.test(document.getElementById('mbody').innerHTML)));
+  const a = await pega(); await forcar(p, 'chestad'); const b = await pega();
+  check('5º vídeo do dia (baú) paga', b.c - a.c >= 150 && b.n === 5, JSON.stringify([a, b]));
+  await p.evaluate(() => __pesca.openPanel('shop')); await forcar(p, 'itemad'); const c = await pega();
+  check('6º vídeo do dia (item) paga', c.it === b.it + 1 && c.n === 6, JSON.stringify([b, c]));
+  await p.evaluate(() => __pesca.openPanel('shop'));
+  check('com a bolsa vazia o botão do item fica desabilitado', await p.evaluate(() => !document.querySelector('#mbody [data-act="itemad"]') && /volta amanhã/.test(document.getElementById('mbody').innerHTML)));
+  await forcar(p, 'itemad'); await p.evaluate(() => __pesca.openPanel('gift'));
+  check('com a bolsa vazia o botão do baú diz Volta amanhã', await p.evaluate(() => /disabled="">Volta amanhã/.test(document.getElementById('mbody').innerHTML)));
+  await forcar(p, 'chestad'); const d = await pega();
+  check('7º vídeo do dia (item e baú) não paga, nem com Sem Anúncios', d.c - c.c < 100 && d.it === c.it && d.n === 6, JSON.stringify([c, d]));
+  check('bolsa gravada no save', await p.evaluate(() => JSON.parse(localStorage.getItem('pesca-arcade-v1')).adbag.n === 6));
+});
+await run('bolsa de vídeos: com vídeo de teste', { ...v1, chestAt: Date.now() + 3600e3, adbag: { d: hoje(), n: 6 } }, async p => {
+  const c0 = await p.evaluate(() => __pesca.S.coins);
+  await p.evaluate(() => __pesca.openPanel('gift')); await forcar(p, 'chestad'); await p.waitForTimeout(3600);
+  check('7º vídeo do dia sem Sem Anúncios não paga', await p.evaluate(c => __pesca.S.coins - c < 100 && document.getElementById('ad').style.display !== 'flex', c0));
+  await p.evaluate(() => { __pesca.S.adbag = { d: '2020-1-1', n: 6 }; __pesca.openPanel('gift'); });
+  check('dia novo: bolsa volta a 6', await p.evaluate(() => __pesca.adLeft() === 6 && /Vídeo: abrir já \(6 hoje\)/.test(document.getElementById('mbody').innerHTML)));
+  await forcar(p, 'chestad'); await p.waitForTimeout(3600);
+  check('vídeo de teste assistido paga o baú e conta na bolsa', await p.evaluate(c => __pesca.S.coins - c >= 150 && __pesca.S.adbag.n === 1, c0));
+});
+await run('bolsa de vídeos: relógio alterado', { ...v1, noads: true, ach: semConquistas, last: Date.now() + 5 * 864e5, maxT: Date.now() + 5 * 864e5, chestAt: 0 }, async p => {
+  const a = await p.evaluate(() => ({ c: __pesca.S.coins, it: __pesca.S.items.isca + __pesca.S.items.ima + __pesca.S.items.escudo }));
+  await p.evaluate(() => __pesca.openPanel('gift'));
+  check('relógio alterado: botão do baú por vídeo desabilitado', await p.evaluate(() => !document.querySelector('#mbody [data-act="chestad"]')));
+  await forcar(p, 'chestad'); await p.evaluate(() => __pesca.openPanel('shop')); await forcar(p, 'itemad');
+  const b = await p.evaluate(() => ({ c: __pesca.S.coins, it: __pesca.S.items.isca + __pesca.S.items.ima + __pesca.S.items.escudo }));
+  check('relógio alterado: baú e item por vídeo não pagam', b.c - a.c < 100 && b.it === a.it, JSON.stringify([a, b]));
+});
 srv.close();
 console.log(fail ? `\n${fail} FALHA(S)` : '\nTodos os testes de robustez passaram.');
 process.exit(fail ? 1 : 0);

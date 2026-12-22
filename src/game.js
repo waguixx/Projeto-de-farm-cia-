@@ -121,7 +121,7 @@ const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
   tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
-  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0};
+  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0}};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
   S=r.state;loadStatus=r.status;if(S.rank<0)S.rank=rankOf(S.best.fish);}
@@ -209,6 +209,11 @@ function nextToast(){const q=toastQ.shift(),el=$('toast');if(!q){toastOn=false;r
 function checkAch(quiet){let n=0,tot=0;for(const a of ACH){if(S.ach[a[0]])continue;let ok=false;try{ok=!!a[3]();}catch(e){}if(!ok)continue;S.ach[a[0]]=1;const v=achAmt(a);S.coins+=v;n++;tot+=v;if(!quiet)toast('Conquista: '+a[1],'+'+fmt(v)+' moedas','trophy');}
   if(quiet&&n)setTimeout(()=>banner('<b>'+n+' conquista'+(n>1?'s':'')+'!</b>Pelo que você já tinha feito: +'+fmt(tot)+' moedas.',4200),1500);return n;}
 const achCount=()=>ACH.filter(a=>S.ach[a[0]]).length;
+/* Bolsa diária de vídeos premiados (baú e item): 6 por dia, também com Sem Anúncios. Fica travada com o relógio alterado. */
+const AD_DAY=6;
+const adLeft=()=>Math.max(0,AD_DAY-(S.adbag&&S.adbag.d===dkey()?S.adbag.n:0));
+const adOk=()=>adLeft()>0&&timeOk();
+function adTake(){const k=dkey();if(!S.adbag||S.adbag.d!==k)S.adbag={d:k,n:0};S.adbag.n++;}
 const chestReady=()=>timeOk()&&Date.now()>=(S.chestAt||0);
 const dailyReady=()=>timeOk()&&S.streak.day!==dkey();
 const dailyN=()=>S.streak.day===dkey(-1)?(S.streak.n%7)+1:1;
@@ -912,7 +917,7 @@ function render(){
     b.innerHTML='<h3>Melhorias</h3>'+UPS.map(u=>{const l=S.up[u.k],mx=l>=u.max,c=cost(u),lock=u.k==='motor'&&!S.up.boat;
       return'<div class="row">'+icon(u.ic)+'<div class="inf"><b>'+u.name+'</b><small>Nv '+l+'</small><div class="d">'+u.label+': '+u.val(l)+(mx?'':' → '+u.val(l+1))+'</div></div><button class="btn" data-act="buy" data-k="'+u.k+'" '+(mx||lock||S.coins<c?'disabled':'')+'>'+(mx?'MÁX':lock?'Precisa de barco':fmt(c))+'</button></div>';}).join('')
       +'<h3>Itens para a próxima pescaria</h3>'+ITEMS.map(it=>{const n=S.items[it.k],on=!!G.arm[it.k]&&n>0,c=itemCost(it);return'<div class="row'+(on?' gold':'')+'">'+icon(it.ic)+'<div class="inf"><b>'+it.n+'</b><small>x'+n+'</small><div class="d">'+it.d+'</div></div><div class="two"><button class="btn'+(on?' g':' gray')+'" data-act="arm" data-k="'+it.k+'" '+(n<1?'disabled':'')+'>'+(on?'Ativo ✓':'Usar')+'</button><button class="btn" data-act="buyitem" data-k="'+it.k+'" '+(S.coins<c?'disabled':'')+'>'+fmt(c)+'</button></div></div>';}).join('')
-      +'<button class="btn p big" data-act="itemad">'+(S.noads?'Ganhar 1 item grátis':'▶ Vídeo: ganhar 1 item grátis')+'</button>'
+      +(adOk()?'<button class="btn p big" data-act="itemad">'+(S.noads?'Ganhar 1 item grátis':'▶ Vídeo: ganhar 1 item grátis')+' ('+adLeft()+' hoje)</button>':'<button class="btn big" disabled>'+(timeOk()?'Item grátis: volta amanhã':'Item grátis: aguarde o relógio voltar ao normal')+'</button>')
       +'<h3>Visual do barco</h3>'+SKINS.map((s,i)=>'<div class="row"><div class="sw" style="background:linear-gradient('+shade(s.hull,.15)+','+s.hull+' 60%,'+s.trim+' 60%)"></div><div class="inf"><b>'+s.n+'</b><div class="d">'+(S.skins[i]?'Você já tem':s.cost<0?'Prêmio do passe premium':'Só visual, para se exibir')+'</div></div>'+
         (S.skin===i?'<button class="btn g" disabled>Em uso</button>':S.skins[i]?'<button class="btn g" data-act="skin" data-i="'+i+'">Usar</button>':s.cost<0?'<button class="btn" disabled>Passe</button>':'<button class="btn" data-act="skin" data-i="'+i+'" '+(S.coins<s.cost?'disabled':'')+'>'+fmt(s.cost)+'</button>')+'</div>').join('')
       +'<div class="note">Barcos auxiliares pescam sozinhos, até com o jogo fechado (por até 4 h, rendendo 35% do normal). O barco, a vara, a linha e o anzol mudam de aparência conforme evoluem.</div>';}
@@ -952,7 +957,7 @@ function render(){
       +'<div class="warn"><b>Compra de teste:</b> nada será cobrado. Você recebe o item para experimentar a economia do jogo.</div>'
       +'<button class="btn g big" data-act="confirm">Receber (teste, sem cobrança)</button><button class="btn gray big" data-act="back">Voltar</button>';}
   else if(panel==='gift'){T.textContent='Presentes';const cr=chestReady(),dr=dailyReady(),n=dr?dailyN():S.streak.n;
-    b.innerHTML='<div class="row">'+icon('chest')+'<div class="inf"><b>Baú grátis</b><div class="d">'+(cr?'+'+fmt(chestAmt())+' moedas esperando por você':(timeOk()?'Volta em '+hms(S.chestAt-Date.now()):'Relógio do aparelho alterado: aguarde o horário voltar ao normal'))+'</div></div>'+(cr?'<button class="btn g" data-act="chest">Abrir</button>':'<button class="btn p" data-act="chestad">'+(S.noads?'Abrir já':'Vídeo: abrir já')+'</button>')+'</div>'
+    b.innerHTML='<div class="row">'+icon('chest')+'<div class="inf"><b>Baú grátis</b><div class="d">'+(cr?'+'+fmt(chestAmt())+' moedas esperando por você':(timeOk()?'Volta em '+hms(S.chestAt-Date.now()):'Relógio do aparelho alterado: aguarde o horário voltar ao normal'))+'</div></div>'+(cr?'<button class="btn g" data-act="chest">Abrir</button>':(adOk()?'<button class="btn p" data-act="chestad">'+(S.noads?'Abrir já':'Vídeo: abrir já')+' ('+adLeft()+' hoje)</button>':'<button class="btn" disabled>'+(timeOk()?'Volta amanhã':'Aguarde')+'</button>'))+'</div>'
       +'<h3>Bônus diário</h3><div class="days">'+[1,2,3,4,5,6,7].map(d=>'<div class="'+(d<n||(!dr&&d===n)?'ok':'')+(dr&&d===n?' now':'')+'">Dia '+d+'<br>'+fmt(dailyAmt(d))+'</div>').join('')+'</div>'
       +'<button class="btn g big" data-act="daily" '+(dr?'':'disabled')+'>'+(dr?'Pegar bônus do dia '+n+' (+'+fmt(dailyAmt(n))+')':'Volte amanhã para o próximo')+'</button>'
       +'<div class="note">Entre todos os dias seguidos: o dia 7 também dá 1 de cada item. Os vídeos estão em modo teste.</div>';}
@@ -1004,7 +1009,7 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='confirm'){grantPack();}
   else if(a==='arm'){const k=t.dataset.k;if(S.items[k]>0){G.arm[k]=!G.arm[k];snd('ui');if(k==='isca'&&G.phase==='idle'&&G.mode!=='daily')genEnts();}}
   else if(a==='buyitem'){const it=ITEMS.find(x=>x.k===t.dataset.k),c=itemCost(it);if(S.coins>=c){S.coins-=c;S.stats.spent+=c;S.items[it.k]++;snd('buy');}}
-  else if(a==='itemad'){closePanel();showAd(()=>{const it=ITEMS[Math.floor(Math.random()*ITEMS.length)];S.items[it.k]++;banner('<b>+1 '+it.n+'</b>Ative na Loja antes de pescar.',3200);snd('gold');});return;}
+  else if(a==='itemad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const it=ITEMS[Math.floor(Math.random()*ITEMS.length)];S.items[it.k]++;banner('<b>+1 '+it.n+'</b>Ative na Loja antes de pescar.',3200);snd('gold');});return;}
   else if(a==='ach'){panel='conquistas';}
   else if(a==='shareimg'){shareCard('record');return;}
   else if(a==='sharedailyimg'){shareCard('daily');return;}
@@ -1019,7 +1024,7 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='restore'){restore().then(ids=>{if(ids.includes('noads'))S.noads=true;if(ids.includes('x2'))S.x2=true;if(ids.includes('starter')){S.starter=true;S.skins[3]=true;}updateHud();save();banner(ids.length?'<b>Compras restauradas!</b>':'Nenhuma compra para restaurar.',3000);});return;}
   else if(a==='install'){doInstall();closePanel();return;}
   else if(a==='chest'){if(chestReady()){const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú grátis aberto!');coinFly(12);jingle([660,880,1100]);}}
-  else if(a==='chestad'){closePanel();showAd(()=>{const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú aberto!');coinFly(12);jingle([660,880,1100]);});return;}
+  else if(a==='chestad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú aberto!');coinFly(12);jingle([660,880,1100]);});return;}
   else if(a==='daily'){if(dailyReady()){const n=dailyN(),v=dailyAmt(n);S.streak={day:dkey(),n};S.coins+=v;if(n===7)ITEMS.forEach(it=>S.items[it.k]++);banner('<b>+'+fmt(v)+' moedas</b>Bônus do dia '+n+'!');coinFly(12);jingle([523,659,784,1047]);}}
   else if(a==='dailych'){startDaily();updateHud();return;}
   else if(a==='share'||a==='sharel'||a==='sharedaily'){const s=a==='share'?shareText():a==='sharedaily'?dailyText():'Pesquei o chefão '+FISH[legCard.id].name+' no Pesca Arcade e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.',out=$('shareout')||t.parentNode,
@@ -1096,5 +1101,5 @@ else if(loadStatus==='reiniciado')setTimeout(()=>banner('<b>Save danificado</b>N
 resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
-window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawFish,get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,dailyAmt,doPrestige,fmt,ensureMissions,
+window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawFish,get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,dailyAmt,doPrestige,fmt,ensureMissions,
   get panel(){return panel;},get adOn(){return adOn;},W,PPM,get H(){return H;}};
