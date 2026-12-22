@@ -119,6 +119,86 @@ await run('bolsa de vídeos: relógio alterado', { ...v1, noads: true, ach: semC
   const b = await p.evaluate(() => ({ c: __pesca.S.coins, it: __pesca.S.items.isca + __pesca.S.items.ima + __pesca.S.items.escudo }));
   check('relógio alterado: baú e item por vídeo não pagam', b.c - a.c < 100 && b.it === a.it, JSON.stringify([a, b]));
 });
+// Lote 3: toques e estados entre telas
+const centro = (p, sel) => p.evaluate(q => { const el = document.querySelector(q); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
+await run('toque segurado no painel', { ...v1, coins: 1e9 }, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('shop'); });
+  const n0 = await p.evaluate(() => __pesca.S.items.isca);
+  for (let i = 0; i < 15; i++) { const c = await centro(p, '#mbody [data-act="buyitem"][data-k="isca"]'); await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.waitForTimeout(450); await p.mouse.up(); await p.waitForTimeout(120); }
+  const n1 = await p.evaluate(() => __pesca.S.items.isca);
+  check('toque segurado 450 ms x 15 compras: 15/15 entregues', n1 - n0 === 15, (n1 - n0) + '/15');
+});
+await run('tique de 1 s no painel', { ...v1, chestAt: Date.now() + 3600e3 }, async p => {
+  const r = await p.evaluate(() => new Promise(ok => { __pesca.openPanel('gift'); const b = document.querySelector('#mbody [data-act="chestad"]'), t0 = document.getElementById('mbody').textContent;
+    setTimeout(() => ok({ mesmo: b === document.querySelector('#mbody [data-act="chestad"]') && b.isConnected, mudou: document.getElementById('mbody').textContent !== t0 }), 2100); }));
+  check('tique de 1 s: contagem do baú anda sem recriar o botão', r.mesmo && r.mudou, JSON.stringify(r));
+});
+await run('toque duplo em Ir e durante a troca de mar', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('scenes'); });
+  const c = await centro(p, '#mbody [data-act="go"][data-i="0"]');
+  await p.mouse.click(c.x, c.y); await p.waitForTimeout(90); await p.mouse.click(c.x, c.y);
+  check('toque durante o fade', await p.evaluate(() => __pesca.fading));
+  await p.waitForTimeout(150); await p.mouse.click(195, 520); await p.waitForTimeout(600);
+  check('toque duplo em Ir: continua parado no mar certo', await p.evaluate(() => __pesca.G.phase === 'idle' && __pesca.S.scene === 0), await p.evaluate(() => __pesca.G.phase + ' mar ' + __pesca.S.scene));
+  await p.mouse.click(195, 520); await p.waitForTimeout(200);
+  check('depois da troca, um toque normal lança a linha', await p.evaluate(() => __pesca.G.phase !== 'idle'));
+});
+await run('toque duplo em Receber', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('coins'); document.querySelector('#mbody [data-act="pack"]').click(); });
+  const c = await centro(p, '#mbody [data-act="confirm"]');
+  await p.mouse.click(c.x, c.y); await p.waitForTimeout(80); await p.mouse.click(c.x, c.y); await p.waitForTimeout(300);
+  check('toque duplo em Receber: não lança a linha sem querer', await p.evaluate(() => __pesca.G.phase === 'idle' && !document.getElementById('modal').classList.contains('on')));
+});
+await run('reviver com vídeo falho', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.AD.live = () => true; __pesca.AD.show = () => new Promise(r => setTimeout(() => r(false), 300)); __pesca.startCast(); });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { const G = __pesca.G; G.rev = 2; document.getElementById('rev').style.display = 'flex'; document.getElementById('revyes').click(); });
+  await p.waitForTimeout(500);
+  const st = await p.evaluate(() => ({ rev: __pesca.G.rev, vis: document.getElementById('rev').style.display, ph: __pesca.G.phase }));
+  check('vídeo falhou: a escolha de salvar volta com o tempo cheio', st.vis === 'flex' && st.rev > 4 && st.ph !== 'idle', JSON.stringify(st));
+  await p.waitForTimeout(600);
+  check('vídeo falhou: o tempo continua correndo (não congela)', await p.evaluate(r => __pesca.G.rev < r - 0.3, st.rev));
+});
+await run('app no fundo durante o vídeo', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.AD.live = () => true; __pesca.AD.show = () => new Promise(r => setTimeout(() => r(true), 500)); __pesca.startCast(); });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { __pesca.G.rev = 3; document.getElementById('rev').style.display = 'flex'; document.getElementById('revyes').click();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await p.waitForTimeout(800);
+  check('saiu do app durante o vídeo: pescaria salva e pausada ao voltar', await p.evaluate(() => __pesca.G.revived && __pesca.G.phase !== 'idle' && document.getElementById('pause').style.display === 'flex'));
+});
+await run('relógio adiantado e depois corrigido', { ...v1, ach: semConquistas, maxT: Date.now() + 30 * 864e5, last: Date.now() + 30 * 864e5, chestAt: 0, streak: { day: '2020-1-1', n: 5 } }, async p => {
+  const a = await p.evaluate(() => ({ rb: __pesca.S.rbSeen, gravado: JSON.parse(localStorage.getItem('pesca-arcade-v1') || '{}').rbSeen }));
+  check('relógio atrás: marca quando viu (rbSeen) e grava', a.rb > Date.now() - 60000, JSON.stringify(a));
+  await p.evaluate(() => __pesca.openPanel('gift'));
+  check('relógio travado: baú por vídeo continua bloqueado', await p.evaluate(() => !document.querySelector('#mbody [data-act="chestad"]') && __pesca.adLeft() === 6));
+  await p.evaluate(() => { __pesca.S.rbSeen = Date.now() - 47 * 3600e3; __pesca.clockGuard(); });
+  check('47 h travado: ainda bloqueado', await p.evaluate(() => __pesca.S.rbSeen > 0 && __pesca.S.maxT > Date.now() + 864e5));
+  await p.evaluate(() => { __pesca.S.rbSeen = Date.now() - 48 * 3600e3 - 1000; }); await p.waitForTimeout(1300);
+  const b = await p.evaluate(() => ({ rb: __pesca.S.rbSeen, ok: __pesca.S.maxT <= Date.now() + 1000, chest: __pesca.S.chestAt - Date.now(), st: __pesca.S.streak.n, html: document.getElementById('mbody').innerHTML }));
+  check('48 h travado: libera, baú em 3 h e sequência zerada', b.rb === 0 && b.ok && Math.abs(b.chest - 3 * 3600e3) < 5000 && b.st === 0 && !/Relógio do aparelho alterado/.test(b.html), JSON.stringify({ ...b, html: undefined }));
+  await p.evaluate(() => { __pesca.S.maxT = Date.now() + 2 * 864e5; __pesca.S.rbSeen = 0; __pesca.clockGuard(); });
+  check('relógio atrás de novo: volta a travar', await p.evaluate(() => __pesca.S.rbSeen > 0));
+  await p.evaluate(() => { __pesca.S.maxT = Date.now(); __pesca.clockGuard(); });
+  check('relógio voltou ao normal antes de 48 h: rbSeen zera', await p.evaluate(() => __pesca.S.rbSeen === 0));
+});
+await run('relógio travado há 49 h (save)', { ...v1, ach: semConquistas, maxT: Date.now() + 30 * 864e5, last: Date.now(), rbSeen: Date.now() - 49 * 3600e3 }, async p => {
+  check('save com maxT +30 dias e rbSeen de 49 h: libera ao abrir', await p.evaluate(() => __pesca.S.rbSeen === 0 && __pesca.S.maxT <= Date.now() + 1000));
+});
+await run('save antigo sem rbSeen', v1, async p => { check('save antigo: rbSeen = 0', await p.evaluate(() => __pesca.S.rbSeen === 0)); });
+{ const { browser, ctx, page: a, errors } = await open(srv.url, { storage: v1 });
+  try {
+    const b = await ctx.newPage(); await b.goto(srv.url); await b.waitForFunction(() => !!window.__pesca); await a.waitForTimeout(300);
+    check('duas abas: a antiga mostra o aviso', await a.evaluate(() => document.getElementById('tabs').style.display === 'flex'));
+    await a.evaluate(() => { __pesca.S.coins = 1; __pesca.save(); });
+    check('duas abas: a antiga para de salvar', await a.evaluate(() => JSON.parse(localStorage.getItem('pesca-arcade-v1')).coins > 1));
+    await b.evaluate(() => { __pesca.S.coins = 4242; __pesca.save(); });
+    check('duas abas: a nova continua salvando', await a.evaluate(() => JSON.parse(localStorage.getItem('pesca-arcade-v1')).coins === 4242));
+    await a.evaluate(() => document.getElementById('tabs').click()); await a.waitForFunction(() => !!window.__pesca); await b.waitForTimeout(400);
+    check('duas abas: tocar no aviso assume o jogo nesta aba', await a.evaluate(() => document.getElementById('tabs').style.display !== 'flex' && Math.floor(__pesca.S.coins) >= 4242) && await b.evaluate(() => document.getElementById('tabs').style.display === 'flex'));
+  } catch (e) { check('duas abas (exceção)', false, e.message); }
+  check('duas abas: sem erros de console', errors.length === 0, errors.join(' | ')); await browser.close(); }
 srv.close();
 console.log(fail ? `\n${fail} FALHA(S)` : '\nTodos os testes de robustez passaram.');
 process.exit(fail ? 1 : 0);

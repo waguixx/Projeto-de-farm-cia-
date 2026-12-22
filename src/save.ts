@@ -83,6 +83,8 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   // bolsa diária de vídeos premiados (baú e item): dia da contagem e quantos já foram usados
   const ab = isObj(j.adbag) ? j.adbag : {};
   S.adbag = { d: str(ab.d), n: int(ab.n, 0, 0, 99) };
+  // quando o relógio foi visto atrás do maior horário salvo (0 = não está travado)
+  S.rbSeen = num(j.rbSeen, 0);
   const it = isObj(j.items) ? j.items : {};
   S.items = { isca: int(it.isca, 0, 0, 999), ima: int(it.ima, 0, 0, 999), escudo: int(it.escudo, 0, 0, 999) };
   return S;

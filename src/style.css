@@ -80,6 +80,7 @@ textarea{width:100%;border-radius:12px;border:2px solid #cfe6ee;padding:8px;font
 @keyframes pulse{50%{transform:scale(1.06)}}
 #splash p{color:#d9f3ff;font-weight:500;margin:20px 0 26px;font-size:16px;text-shadow:0 2px 4px rgba(0,0,0,.5)}
 #play{border:3px solid rgba(255,255,255,.75);border-radius:999px;padding:14px 64px;font-size:32px;color:#fff;background:linear-gradient(#9cf09e,#3db443 55%,#279a2e);box-shadow:inset 0 3px 0 rgba(255,255,255,.45),0 8px 0 #1c6e22,0 18px 30px rgba(0,0,0,.45);text-shadow:0 2px 0 rgba(0,0,0,.25);animation:pulse 1.2s ease-in-out infinite}
+#tabs{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,12,20,.92);z-index:20;text-align:center;color:#fff}
 #ad,#rev,#pause{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,12,20,.86);z-index:8;text-align:center;color:#fff}
 .adbox{background:#12303f;border:3px dashed #ffd23f;border-radius:20px;padding:22px;max-width:80%}
 .adbox small{color:#ffd23f;font-weight:700;letter-spacing:1px}

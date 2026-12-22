@@ -121,13 +121,22 @@ const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
   tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
-  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0}};
+  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
   S=r.state;loadStatus=r.status;if(S.rank<0)S.rank=rankOf(S.best.fish);}
 let saveFailed=false,noSave=false;
 function save(){if(noSave)return;const ok=saveState(S);if(!ok&&!saveFailed){saveFailed=true;setTimeout(()=>banner('<b>Sem espaço para salvar</b>Libere espaço no aparelho para não perder o progresso.',5000),300);}if(ok)saveFailed=false;}
 const timeOk=()=>!clockRolledBack(S);
+/* Relógio travado (ENG-1/QA-7): se o relógio ficar atrás do maior horário já visto por 48 h seguidas,
+   aceita o horário atual como certo (o baú recomeça em 3 h e a sequência diária zera). Se voltar ao normal antes, nada muda. */
+const RB_WAIT=48*3600*1000;
+function clockGuard(){
+  if(clockRolledBack(S)){
+    if(!S.rbSeen)S.rbSeen=Date.now();
+    else if(Date.now()-S.rbSeen>=RB_WAIT){const n=Date.now();S.maxT=n;S.last=Math.min(S.last||n,n);S.rbSeen=0;S.chestAt=n+3*3600*1000;S.streak={day:'',n:0};save();return true;}
+  }else if(S.rbSeen)S.rbSeen=0;
+  return false;}
 const pm=()=>1+ECO.pearlBonus*(S.pearls||0);
 const rate=()=>S.up.boat*.6*(1+.35*S.up.motor)*SCENES[S.scene].mult*pm();
 const pearlGain=()=>Math.floor(Math.pow((S.earned||0)/ECO.pearlDiv,ECO.pearlExp));
@@ -373,12 +382,22 @@ function duelTap(x){const d=G.duel;if(!d)return;
 function duelWin(){const e=G.duel.e;G.duel=null;AUDIO.setIntensity(1);S.stats.bosses++;snd('win');e.dead=true;const v=Math.round(e.val*(S.x2?2:1)*pm());G.caught.push({def:e.def,gold:false,legend:true,val:v});
   G.pop={text:'LENDÁRIO!',life:1.5,col:'#ffd23f'};G.slow=.6;G.flash=.4;burst(e.x,e.y,30,'#ffd23f',240,'star');ring(e.x,e.y,'#ffe066');addFloat(e.x,e.y-26,'+'+fmt(v),'#ffe066',26);jingle([523,659,784,1047,1319],70);buzz(250);}
 function duelLose(){const e=G.duel.e;G.duel=null;AUDIO.setIntensity(1);S.stats.bossFail++;snd('lose');e.dead=true;G.pop={text:'ESCAPOU!',life:1.2,col:'#ff8a80'};burst(e.x,e.y,22,'#9be7ff',200);sfx(420,.5,'sawtooth',.06,-300);buzz(100);}
-let adOn=false;
+let adOn=false,hiddenDuringAd=false;
+const AD={live:adsLive,show:showRewarded}; // camada trocável nos testes (stub do vídeo real)
+// fim do vídeo: se o app foi para o fundo durante o vídeo, a pescaria fica pausada ao voltar (QA-8)
+function adEnd(){adOn=false;lastT=0;if(hiddenDuringAd&&G.phase!=='idle')setPaused(true);hiddenDuringAd=false;}
 function showAd(cb){S.stats.ads++;if(S.noads){cb();updateHud();save();return;}
-  if(adsLive()){adOn=true;AUDIO.suspend();showRewarded().then(ok=>{adOn=false;lastT=0;AUDIO.resume();if(ok){cb();updateHud();save();}else banner('<b>Vídeo indisponível</b>Tente de novo daqui a pouco.',3000);});return;}
+  hiddenDuringAd=false;
+  if(AD.live()){adOn=true;AUDIO.suspend();AD.show().then(ok=>ok,()=>false).then(ok=>{adEnd();AUDIO.resume();if(ok){cb();updateHud();save();}else{
+    // vídeo falhou durante o "salvar a pescaria": a escolha volta para a tela, com o tempo cheio (ENG-6)
+    if(G.rev>0){G.rev=5;$('revbar').style.width='100%';$('rev').style.display='flex';}
+    banner('<b>Vídeo indisponível</b>Tente de novo daqui a pouco.',3000);}});return;}
   adOn=true;let n=3;const el=$('ad'),nn=$('adn');el.style.display='flex';nn.textContent=n;
-  const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);el.style.display='none';adOn=false;lastT=0;cb();updateHud();save();}else nn.textContent=n;},1000);}
-function fadeTo(cb){const f=$('fade');f.classList.add('on');setTimeout(()=>{cb();AUDIO.setScene(S.scene);setTimeout(()=>f.classList.remove('on'),120);},210);}
+  const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);el.style.display='none';adEnd();cb();updateHud();save();}else nn.textContent=n;},1000);}
+let fading=false,closedAt=-1e9;
+function fadeTo(cb){const f=$('fade');fading=true;f.classList.add('on');setTimeout(()=>{cb();AUDIO.setScene(S.scene);setTimeout(()=>{f.classList.remove('on');fading=false;},120);},210);}
+// toque que chega durante a transição de mar ou logo depois de fechar um painel não lança a linha (ENG-5/QA-1/QA-3)
+const tapCastOk=()=>!fading&&performance.now()-closedAt>=300;
 function addFloat(x,y,text,color,size=16){G.floats.push({x,y,text,color,life:1,size});}
 function doPrestige(){const g=pearlGain();if(g<1)return;S.pearls=(S.pearls||0)+g;S.prestiges=(S.prestiges||0)+1;S.coins=0;S.scene=0;S.unlocked=[true,false,false,false];S.up=Object.assign({},UP0);S.piggy=0;S.earned=0;
   genEnts();closePanel();banner('<b>+'+g+' pérola'+(g>1?'s':'')+'!</b>Barco novo. Agora tudo rende +'+Math.round((pm()-1)*100)+'%.',4200);jingle([523,659,784,1047,1319]);G.flash=.4;}
@@ -908,11 +927,26 @@ function updateHud(){$('coins').textContent=fmt(S.coins);const r=rate();$('rate'
   ensureMissions();ensureDaily();$('mdot').style.display=S.missions.list.some(m=>!m.done)?'block':'none';$('gdot').style.display=chestReady()||dailyReady()?'block':'none';$('ddot').style.display=S.daily.tries<3?'block':'none';$('cdot').style.display=S.coinDot?'block':'none';}
 let panel=null,pend=null;
 function openPanel(p){panel=p;if(p==='coins'&&S.coinDot){S.coinDot=false;$('cdot').style.display='none';}render();$('mbody').scrollTop=0;$('modal').classList.add('on');snd('ui');}
-function closePanel(){panel=null;$('modal').classList.remove('on');}
+function closePanel(){if(panel)closedAt=performance.now();panel=null;$('modal').classList.remove('on');}
 function hms(ms){const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+'h ':'')+String(m).padStart(2,'0')+'m '+String(x).padStart(2,'0')+'s';}
 const scBadge=s=>'<div class="ic sc" style="background:linear-gradient('+s.sky+' 0 44%,'+s.water[0]+' 44%,'+s.water[1]+')"></div>';
+/* ENG-4: o tique de 1 s não recria o painel (um toque segurado num botão recriado se perdia).
+   refresh() monta o painel fora da tela e, se a estrutura for a mesma, só atualiza textos, classes e "disabled"
+   dos nós que já existem. Se a estrutura mudou (ex.: o baú ficou pronto), monta de novo. */
+let renderTo=null;
+const KEYA=['data-act','data-k','data-i','data-id'];
+function sameTree(a,b){if(a.nodeType!==b.nodeType)return false;if(a.nodeType!==1)return true;
+  if(a.tagName!==b.tagName||a.childNodes.length!==b.childNodes.length)return false;
+  for(const k of KEYA)if(a.getAttribute(k)!==b.getAttribute(k))return false;
+  for(let i=0;i<a.childNodes.length;i++)if(!sameTree(a.childNodes[i],b.childNodes[i]))return false;return true;}
+function patchTree(a,b){if(a.nodeType===3){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return;}if(a.nodeType!==1)return;
+  for(const k of ['class','style'])if(a.getAttribute(k)!==b.getAttribute(k)){const v=b.getAttribute(k);if(v===null)a.removeAttribute(k);else a.setAttribute(k,v);}
+  if(a.tagName==='BUTTON'&&a.disabled!==b.disabled)a.disabled=b.disabled;
+  for(let i=0;i<a.childNodes.length;i++)patchTree(a.childNodes[i],b.childNodes[i]);}
+function refresh(){if(!panel)return;const box=$('mbody'),tmp=document.createElement('div');renderTo=tmp;try{render();}finally{renderTo=null;}
+  if(sameTree(box,tmp)){for(let i=0;i<box.childNodes.length;i++)patchTree(box.childNodes[i],tmp.childNodes[i]);}else render();}
 function render(){
-  const b=$('mbody'),st=b.scrollTop,T=$('mtitle');
+  const b=renderTo||$('mbody'),st=b.scrollTop,T=renderTo?{}:$('mtitle');
   if(panel==='shop'){T.textContent='Loja';
     b.innerHTML='<h3>Melhorias</h3>'+UPS.map(u=>{const l=S.up[u.k],mx=l>=u.max,c=cost(u),lock=u.k==='motor'&&!S.up.boat;
       return'<div class="row">'+icon(u.ic)+'<div class="inf"><b>'+u.name+'</b><small>Nv '+l+'</small><div class="d">'+u.label+': '+u.val(l)+(mx?'':' → '+u.val(l+1))+'</div></div><button class="btn" data-act="buy" data-k="'+u.k+'" '+(mx||lock||S.coins<c?'disabled':'')+'>'+(mx?'MÁX':lock?'Precisa de barco':fmt(c))+'</button></div>';}).join('')
@@ -992,8 +1026,8 @@ $('mbody').addEventListener('click',e=>{
   const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;
   if(a==='buy'){const u=UPS.find(x=>x.k===t.dataset.k),c=cost(u);if(S.coins>=c&&S.up[u.k]<u.max){const t0=boatTier();S.coins-=c;S.stats.spent+=c;S.up[u.k]++;snd('buy');if(G.phase==='idle'&&G.mode!=='daily')genEnts();if(boatTier()>t0)banner('<b>Seu barco evoluiu!</b>Continue melhorando para a próxima forma.');}}
   else if(a==='skin'){const i=+t.dataset.i;if(S.skins[i])S.skin=i;else if(SKINS[i].cost>=0&&S.coins>=SKINS[i].cost){S.coins-=SKINS[i].cost;S.skins[i]=true;S.skin=i;jingle([660,880,1100],70);}}
-  else if(a==='unlock'){const i=+t.dataset.i;if(S.coins>=SCENES[i].cost&&S.unlocked[i-1]){S.coins-=SCENES[i].cost;S.stats.spent+=SCENES[i].cost;S.unlocked[i]=true;closePanel();snd('unlock');buzz([40,60,120]);fadeTo(()=>{S.scene=i;G.mode=null;genEnts();updateHud();save();});banner('<b>Novo mar: '+SCENES[i].name+'!</b>Peixes novos, perigos novos e um chefão a 200 m.',4200);}}
-  else if(a==='go'){const i=+t.dataset.i;closePanel();fadeTo(()=>{S.scene=i;G.mode=null;genEnts();updateHud();save();});return;}
+  else if(a==='unlock'){const i=+t.dataset.i;if(S.coins>=SCENES[i].cost&&S.unlocked[i-1]){S.coins-=SCENES[i].cost;S.stats.spent+=SCENES[i].cost;S.unlocked[i]=true;closePanel();snd('unlock');buzz([40,60,120]);fadeTo(()=>{if(G.phase!=='idle')return;S.scene=i;G.mode=null;genEnts();updateHud();save();});banner('<b>Novo mar: '+SCENES[i].name+'!</b>Peixes novos, perigos novos e um chefão a 200 m.',4200);}}
+  else if(a==='go'){const i=+t.dataset.i;closePanel();fadeTo(()=>{if(G.phase!=='idle')return;S.scene=i;G.mode=null;genEnts();updateHud();save();});return;}
   else if(a==='prest'){panel='prest';}
   else if(a==='scenes'){panel='scenes';}
   else if(a==='prestok'){doPrestige();updateHud();save();return;}
@@ -1048,20 +1082,20 @@ $('revyes').addEventListener('click',()=>{if(!(G.rev>0))return;$('rev').style.di
 $('revno').addEventListener('click',()=>{if(!(G.rev>0))return;$('rev').style.display='none';G.rev=0;lineCut();});
 $('play').addEventListener('click',()=>{$('splash').style.display='none';musicStart();jingle([523,659,784]);if(S.casts>0&&(dailyReady()||chestReady()))openPanel('gift');});
 document.querySelectorAll('[data-ic]').forEach(el=>{el.insertAdjacentHTML('afterbegin',svg(el.dataset.ic));});
-setInterval(()=>{updateHud();if(panel==='shop'||panel==='scenes'||panel==='gift')render();},1000);
+setInterval(()=>{if(clockGuard()&&panel)render();updateHud();if(panel==='shop'||panel==='scenes'||panel==='gift')refresh();},1000);
 setInterval(save,5000);
 
 /* ================= CONTROLES ================= */
 const keys={l:false,r:false};let lastX=null;
 const toX=e=>(e.clientX-cv.getBoundingClientRect().left)/SCALE;
-cv.addEventListener('pointerdown',e=>{e.preventDefault();if(adOn||G.rev>0)return;if(G.duel){duelTap(toX(e));return;}lastX=toX(e);if(G.phase==='idle'&&!panel)startCast();});
+cv.addEventListener('pointerdown',e=>{e.preventDefault();if(adOn||G.rev>0)return;if(G.duel){duelTap(toX(e));return;}lastX=toX(e);if(G.phase==='idle'&&!panel&&tapCastOk())startCast();});
 cv.addEventListener('pointermove',e=>{
   if(G.phase==='idle'||G.duel)return;const x=toX(e);
   if(e.pointerType==='mouse')G.hx=x;else if(lastX!==null)G.hx+=(x-lastX)*1.25;
   G.hx=Math.max(26,Math.min(W-26,G.hx));lastX=x;
 });
 const up=()=>{lastX=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-window.addEventListener('keydown',e=>{if(G.duel&&G.duel.k==='sides'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){duelTap(e.key==='ArrowLeft'?0:W);return;}if(e.key==='ArrowLeft')keys.l=true;else if(e.key==='ArrowRight')keys.r=true;else if(e.key===' '){if(G.duel)duelTap();else if(G.phase==='idle'&&!panel)startCast();else goUp();}});
+window.addEventListener('keydown',e=>{if(G.duel&&G.duel.k==='sides'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){duelTap(e.key==='ArrowLeft'?0:W);return;}if(e.key==='ArrowLeft')keys.l=true;else if(e.key==='ArrowRight')keys.r=true;else if(e.key===' '){if(G.duel)duelTap();else if(G.phase==='idle'&&!panel&&tapCastOk())startCast();else goUp();}});
 window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;else if(e.key==='ArrowRight')keys.r=false;});
 
 /* ================= INÍCIO ================= */
@@ -1080,7 +1114,7 @@ function awayGain(since,quiet){const now=Date.now();
   const el=Math.min(ECO.offHours*3600,(now-since)/1000),gain=rate()*el*ECO.offEff;if(el>60&&gain>=1){S.coins+=gain;S.earned=(S.earned||0)+gain;setTimeout(()=>banner('<b>+'+fmt(gain)+' moedas</b>Seus barcos pescaram enquanto você estava fora!',4000),600);}}
 let hiddenAt=0,paused=false;
 function setPaused(p){paused=p;$('pause').style.display=p?'flex':'none';lastT=0;}
-function onHide(){if(hiddenAt)return;hiddenAt=Date.now();if(G.phase!=='idle'&&!adOn)setPaused(true);save();AUDIO.suspend();}
+function onHide(){if(hiddenAt)return;hiddenAt=Date.now();if(adOn)hiddenDuringAd=true;else if(G.phase!=='idle')setPaused(true);save();AUDIO.suspend();}
 function onShow(){if(!hiddenAt)return;const since=hiddenAt;hiddenAt=0;lastT=0;awayGain(since,true);updateHud();AUDIO.resume();}
 document.addEventListener('visibilitychange',()=>{document.hidden?onHide():onShow();});
 window.addEventListener('pagehide',()=>{onHide();});window.addEventListener('pageshow',()=>{if(!document.hidden)onShow();});
@@ -1094,12 +1128,19 @@ function frame(ts){
   try{if(!adOn&&!paused){if(G.rev>0){G.rev-=dt;$('revbar').style.width=Math.max(0,G.rev/5*100)+'%';if(G.rev<=0){G.rev=0;$('rev').style.display='none';lineCut();}}update(dt);}draw();}catch(err){console.error(err);}
   requestAnimationFrame(frame);
 }
-load();ensureMissions();ensureWeek();genEnts();checkAch(true);
+load();clockGuard();ensureMissions();ensureWeek();genEnts();checkAch(true);
 awayGain(S.last,false);
+/* ENG-2: duas abas do jogo no mesmo aparelho. A aba mais nova assume; a antiga para de salvar e pede um toque para voltar. */
+const TAB_ID=Math.random().toString(36).slice(2)+Date.now().toString(36);
+let tabBc=null;
+try{if(typeof BroadcastChannel!=='undefined'){tabBc=new BroadcastChannel('pesca-arcade');
+  tabBc.onmessage=ev=>{const m=ev.data;if(!m||m.t!=='open'||m.id===TAB_ID||noSave)return;noSave=true;AUDIO.suspend();$('tabs').style.display='flex';};
+  tabBc.postMessage({t:'open',id:TAB_ID});}}catch(err){}
+$('tabs').addEventListener('click',()=>location.reload());
 if(loadStatus==='recuperado')setTimeout(()=>banner('<b>Progresso recuperado</b>O save estava danificado e usamos a cópia de segurança.',4500),900);
 else if(loadStatus==='reiniciado')setTimeout(()=>banner('<b>Save danificado</b>Não foi possível recuperar o progresso anterior.',4500),900);
 resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
-window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawFish,get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,dailyAmt,doPrestige,fmt,ensureMissions,
+window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawFish,get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
   get panel(){return panel;},get adOn(){return adOn;},W,PPM,get H(){return H;}};
