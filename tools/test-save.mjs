@@ -195,6 +195,47 @@ await run('tutDc acima do teto', { ...v1, tutDc: 99 }, async p => { check('tutDc
 await run('save antigo sem legDry', v1, async p => { check('save antigo: legDry = 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
 await run('legDry inválido', { ...v1, legDry: 'x' }, async p => { check('legDry lixo: volta a 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
 await run('legDry acima do teto', { ...v1, legDry: 999 }, async p => { check('legDry 999: fica em 99', await p.evaluate(() => __pesca.S.legDry === 99)); });
+// Lote 8: chave "Tremer a tela" (cfg.shake) e mar da Pesca do Dia (daily.scene) com saves antigos/ruins
+await run('save antigo sem cfg.shake', { ...v1, cfg: { music: false, sfx: true, vib: false, lowfx: false } }, async p => {
+  check('save antigo: Tremer a tela ligado e o resto dos ajustes mantido', await p.evaluate(() => __pesca.S.cfg.shake === true && __pesca.S.cfg.music === false && __pesca.S.cfg.vib === false));
+  await p.evaluate(() => { const G = __pesca.G; __pesca.startCast(); __pesca.shock({ kind: 'cut', x: G.hx, y: G.hy }); });
+  check('tremida ligada: choque sacode a tela', await p.evaluate(() => __pesca.G.shake > 0));
+});
+await run('cfg.shake inválido', { ...v1, cfg: { shake: 'x' } }, async p => { check('cfg.shake lixo: volta a ligado', await p.evaluate(() => __pesca.S.cfg.shake === true)); });
+await run('cfg.shake desligado', { ...v1, cfg: { shake: false } }, async p => {
+  check('cfg.shake falso: mantido', await p.evaluate(() => __pesca.S.cfg.shake === false && JSON.parse(localStorage.getItem('pesca-arcade-v1')).cfg.shake === false));
+  await p.evaluate(() => { const G = __pesca.G; __pesca.startCast(); __pesca.shock({ kind: 'cut', x: G.hx, y: G.hy }); __pesca.update(1 / 60); });
+  check('Tremer a tela desligado: choque sem tremida', await p.evaluate(() => __pesca.G.shake === 0));
+  check('Ajustes mostra a chave Tremer a tela desligada', await p.evaluate(() => { __pesca.openPanel('config'); const b = document.querySelector('#mbody [data-k="shake"]'); return !!b && b.getAttribute('aria-checked') === 'false'; }));
+});
+await run('reduzir movimento do aparelho', v1, async p => {
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.evaluate(() => { const G = __pesca.G; __pesca.startCast(); __pesca.shock({ kind: 'cut', x: G.hx, y: G.hy }); __pesca.update(1 / 60); });
+  check('prefers-reduced-motion: choque sem tremida', await p.evaluate(() => __pesca.G.shake === 0 && __pesca.S.cfg.shake === true));
+});
+{ const hoje = (() => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); })();
+  const v1m = { ...v1, unlocked: [true, true, false, false] };
+  await run('save antigo sem daily.scene', { ...v1m, scene: 1, daily: { day: hoje, tries: 1, best: 900 } }, async p => {
+    check('daily sem scene: -1 e o cartão usa o mar atual', await p.evaluate(() => __pesca.S.daily.scene === -1 && __pesca.dailyScene() === 1 && /no Mar!/.test(__pesca.buildCard('daily').text)));
+  });
+  await run('daily.scene inválido', { ...v1m, daily: { day: hoje, tries: 1, best: 900, scene: 9 } }, async p => { check('daily.scene 9: vira -1', await p.evaluate(() => __pesca.S.daily.scene === -1)); });
+  await run('daily.scene guardado', { ...v1m, scene: 0, daily: { day: hoje, tries: 1, best: 900, scene: 1 } }, async p => {
+    check('cartão da Pesca do Dia usa o mar do resultado, não o mar atual', await p.evaluate(() => __pesca.S.scene === 0 && /no Mar!/.test(__pesca.buildCard('daily').text)));
+    const r = await p.evaluate(() => { const p = __pesca; p.S.scene = 0; p.S.daily.best = 0; p.G.mode = 'daily'; p.startCast(); const d = p.SCENES[0].fish[0]; p.G.caught = [{ def: d, gold: false, val: 50 }]; p.finish(); p.closeResult(); p.closeResult(); return { sc: p.S.daily.scene, best: p.S.daily.best, gravado: JSON.parse(localStorage.getItem('pesca-arcade-v1')).daily.scene }; });
+    check('novo melhor da Pesca do Dia grava o mar em daily.scene', r.sc === 0 && r.best === 50 && r.gravado === 0, JSON.stringify(r));
+  });
+}
+await run('números em pt-BR', v1, async p => {
+  const r = await p.evaluate(() => { const f = __pesca.fmt; return [f(9999), f(18000), f(250000), f(52e6), f(1.2e9), f(3e12)]; });
+  check('fmt: vírgula e mil/mi/bi/tri', JSON.stringify(r) === JSON.stringify(['9999', '18,0\u00a0mil', '250\u00a0mil', '52,0\u00a0mi', '1,2\u00a0bi', '3,0\u00a0tri']), JSON.stringify(r));
+});
+await run('aviso de conquista com resultado aberto', v1, async p => {
+  await p.evaluate(() => { const p = __pesca; p.startCast(); p.G.caught = [{ def: p.SCENES[0].fish[0], gold: false, val: 10 }]; p.finish(); p.toast('Conquista: teste', '+1 moeda', 'trophy'); });
+  await p.waitForTimeout(700);
+  check('com o resultado aberto o aviso espera', await p.evaluate(() => __pesca.resOn && !document.getElementById('toast').classList.contains('on')));
+  await p.evaluate(() => { __pesca.closeResult(); __pesca.closeResult(); }); await p.waitForTimeout(700);
+  check('fechou o resultado: o aviso aparece', await p.evaluate(() => !__pesca.resOn && document.getElementById('toast').classList.contains('on')));
+});
 // Lote 6 (GD-I2): passe em pontos e meta da semana em missões, com migração de saves antigos
 const mk = (() => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); })();
 const wk = (() => { const d = new Date(), t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); })();

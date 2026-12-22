@@ -13,7 +13,8 @@ function doInstall(){if(!installEvt)return;try{installEvt.prompt();}catch(err){}
 const GAME_URL=''; // endereço do jogo publicado: aparece na imagem e no texto compartilhado
 const W=360,PPM=20,SKY=210,TIPX=180,BOATX=118;
 const FONT='"Lilita One",Fredoka,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-let H=640,DPR=1,SCALE=1;
+let H=640,DPR=1,SCALE=1,satU=0,TOPU=0,F12=12; // satU: entalhe (safe-area do topo) em unidades do mundo; TOPU: quanto o painel do canvas desce (entalhe, ou o HUD de 44 px em tela estreita); F12: tamanho do canvas que dá 12 px na tela (Lote 8)
+const fz=n=>Math.max(n,F12);
 const WATER=new Water(cv);
 
 /* ================= ÍCONES ================= */
@@ -95,12 +96,12 @@ function canBite(){return G.caught.length<cap()&&!(G.phase==='down'&&G.caught.le
 const robbable=()=>G.caught.length>0&&G.phase!=='down';
 const UPS=[
  {k:'rod',name:'Vara',ic:'rod',base:25,g:1.6,g0:1.45,knee:12,max:1e9,label:'Profundidade',val:l=>depthMax(l)+' m'},
- {k:'sink',name:'Chumbada',ic:'sink',base:30,g:1.65,max:15,label:'Descida',val:l=>(vDown(l)/PPM).toFixed(1)+' m/s'},
- {k:'reel',name:'Carretilha',ic:'reel',base:35,g:1.7,max:12,label:'Subida',val:l=>(vUp(l)/PPM).toFixed(1)+' m/s'},
+ {k:'sink',name:'Chumbada',ic:'sink',base:30,g:1.65,max:15,label:'Descida',val:l=>dec(vDown(l)/PPM)+' m/s'},
+ {k:'reel',name:'Carretilha',ic:'reel',base:35,g:1.7,max:12,label:'Subida',val:l=>dec(vUp(l)/PPM)+' m/s'},
  {k:'hook',name:'Anzol',ic:'hook',base:120,g:2.5,max:10,label:'Peixes por pescaria',val:l=>cap(l)},
- {k:'line',name:'Linha reforçada',ic:'line',base:40,g:1.6,max:1e9,label:'Fôlego',val:l=>timeMax(l)+'s · '+shieldsOf(l)+' escudo'+(shieldsOf(l)==1?'':'s')},
+ {k:'line',name:'Linha reforçada',ic:'line',base:40,g:1.6,max:1e9,label:'Fôlego',val:l=>String(timeMax(l)).replace('.',',')+'\u00a0s · '+shieldsOf(l)+' escudo'+(shieldsOf(l)==1?'':'s')},
  {k:'boat',name:'Barco auxiliar',ic:'boat',base:80,g:3,max:6,label:'Pesca automática',val:l=>l+' barco'+(l==1?'':'s')},
- {k:'motor',name:'Motor dos barcos',ic:'motor',base:100,g:1.6,max:15,label:'Velocidade',val:l=>'x'+(1+.35*l).toFixed(2)}
+ {k:'motor',name:'Motor dos barcos',ic:'motor',base:100,g:1.6,max:15,label:'Velocidade',val:l=>'x'+dec(1+.35*l,2)}
 ];
 /* Lote 6 (GD-5/GD-8): a vara tem uma curva mais suave nos níveis do Rio (g0 até o joelho) e depois volta ao crescimento normal (g),
    continuando do preço do joelho. Assim o Rio chega aos 200 m do chefão mais cedo, e o resto da curva não dá salto. */
@@ -135,7 +136,7 @@ const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
   tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
-  maxT:0,tutDc:0,legDry:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[]};
+  maxT:0,tutDc:0,legDry:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false,shake:true},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[]};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
   S=r.state;loadStatus=r.status;if(S.rank<0)S.rank=rankOf(S.best.fish);}
@@ -154,7 +155,9 @@ function clockGuard(){
 const pm=()=>1+ECO.pearlBonus*(S.pearls||0);
 const rate=()=>S.up.boat*.6*(1+.35*S.up.motor)*SCENES[S.scene].mult*pm();
 const pearlGain=()=>Math.floor(Math.pow((S.earned||0)/ECO.pearlDiv,ECO.pearlExp));
-function fmt(n){n=Math.floor(n);if(n<1e4)return String(n);const u=['K','M','B','T','Q'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return (n<100?n.toFixed(1):Math.round(n))+u[i];}
+/* Lote 8 (QA-6): números em pt-BR, com vírgula e "mil/mi/bi/tri/qua" ("18,0 mil", "52,0 mi"), com espaço que não quebra */
+const dec=(n,d=1)=>n.toFixed(d).replace('.',',');
+function fmt(n){n=Math.floor(n);if(n<1e4)return String(n);const u=['\u00a0mil','\u00a0mi','\u00a0bi','\u00a0tri','\u00a0qua'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return (n<100?dec(n):String(Math.round(n)))+u[i];}
 
 /* ================= SOM E MÚSICA (ver audio.ts) ================= */
 const sfx=(f,d,type,v,slide)=>AUDIO.beep(f,d,type,v,slide);
@@ -167,8 +170,8 @@ function musicStart(){audioCfg();AUDIO.start();}
 function setMute(m){S.mute=m;audioCfg();}
 
 /* ================= BANNER ================= */
-let bannerT=0;
-function banner(html,ms=2600){const b=$('banner');b.innerHTML=html;b.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),ms);}
+let bannerT=0,bannerTill=0;
+function banner(html,ms=2600){const b=$('banner');b.innerHTML=html;b.classList.add('on');clearTimeout(bannerT);bannerTill=performance.now()+ms;bannerT=setTimeout(()=>b.classList.remove('on'),ms);}
 
 /* ================= MISSÕES / DIÁRIO / PASSE / DESAFIO ================= */
 function dkey(off=0){const d=new Date(Date.now()+off*864e5);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
@@ -229,8 +232,10 @@ const ACH=[
  ['boats','Frota completa','Tenha 6 barcos auxiliares',()=>S.up.boat>=6,6],['share','Contador de história','Compartilhe um recorde',()=>S.stats.shares>=1,3]];
 const achAmt=a=>Math.max(50,Math.round(ru()*a[4]*.2));
 const toastQ=[];let toastOn=false;
-function toast(title,sub,ic){toastQ.push([title,sub,ic]);if(!toastOn)nextToast();}
-function nextToast(){const q=toastQ.shift(),el=$('toast');if(!q){toastOn=false;return;}toastOn=true;el.innerHTML=icon(q[2]||'star')+'<div><b>'+q[0]+'</b>'+q[1]+'</div>';el.classList.add('on');snd('shield');setTimeout(()=>{el.classList.remove('on');setTimeout(nextToast,380);},2300);}
+function toast(title,sub,ic){toastQ.push([title,sub,ic]);if(!toastOn){toastOn=true;setTimeout(nextToast,0);}}
+/* Lote 8 (QA-5): com a tela de resultado aberta, a fila espera (o aviso não cobre o resultado). O primeiro aviso também
+   espera um instante, porque a conquista é conferida no fim da pescaria logo antes de o resultado abrir. */
+function nextToast(){if(resOn&&toastQ.length){toastOn=true;setTimeout(nextToast,400);return;}const q=toastQ.shift(),el=$('toast');if(!q){toastOn=false;return;}toastOn=true;el.innerHTML=icon(q[2]||'star')+'<div><b>'+q[0]+'</b>'+q[1]+'</div>';el.classList.add('on');snd('shield');setTimeout(()=>{el.classList.remove('on');setTimeout(nextToast,380);},2300);}
 function checkAch(quiet){let n=0,tot=0;for(const a of ACH){if(S.ach[a[0]])continue;let ok=false;try{ok=!!a[3]();}catch(e){}if(!ok)continue;S.ach[a[0]]=1;const v=achAmt(a);S.coins+=v;n++;tot+=v;if(!quiet)toast('Conquista: '+a[1],'+'+fmt(v)+' moedas','trophy');}
   if(quiet&&n)setTimeout(()=>banner('<b>'+n+' conquista'+(n>1?'s':'')+'!</b>Pelo que você já tinha feito: +'+fmt(tot)+' moedas.',4200),1500);return n;}
 const achCount=()=>ACH.filter(a=>S.ach[a[0]]).length;
@@ -257,9 +262,11 @@ const passPremTxt=i=>i===10?'Barco Neon':i===5?'1 pérola':'3x moedas';
 function grantPrem(i){if(i===10){S.skins[5]=true;return 'Barco Neon liberado';}if(i===5){S.pearls=(S.pearls||0)+1;return '+1 pérola';}const v=passFree(i)*3;S.coins+=v;return '+'+fmt(v)+' moedas';}
 function checkPass(){ensurePass();const p=S.pass,msgs=[];while(p.got<10&&p.xp>=passNeed(p.got+1)){p.got++;const v=passFree(p.got);S.coins+=v;msgs.push('Passe nível '+p.got+': +'+fmt(v));}
   if(p.prem)while(p.pgot<p.got){p.pgot++;msgs.push('Premium nível '+p.pgot+': '+grantPrem(p.pgot));}return msgs;}
-function ensureDaily(){if(!S.daily||S.daily.day!==dkey())S.daily={day:dkey(),tries:0,best:0};}
+function ensureDaily(){if(!S.daily||S.daily.day!==dkey())S.daily={day:dkey(),tries:0,best:0,scene:-1};}
+/* Lote 8 (CMO P2): mar em que saiu o melhor resultado da Pesca do Dia (save antigo: -1, usa o mar atual) */
+const dailyScene=()=>S.daily&&S.daily.scene>=0&&S.daily.scene<SCENES.length?S.daily.scene:S.scene;
 function shareText(){return'Pesca Arcade, meus recordes:\nMelhor pescaria: '+fmt(S.best.cast)+' moedas\nProfundidade: '+S.best.depth+' m\nMaior combo: x'+S.best.combo+'\nPeixes pescados: '+fmt(S.best.fish)+'\nLendários: '+S.best.legend+'\nTítulo: '+RANKS[S.rank||0][0]+'\nConsegue me passar?';}
-function dailyText(){ensureDaily();const d=new Date();return'Pesca do Dia '+d.getDate()+'/'+(d.getMonth()+1)+' no Pesca Arcade: fiz '+fmt(S.daily.best)+' moedas no '+SCENES[S.scene].name+'! O mar é o mesmo para todo mundo hoje. Consegue me passar?';}
+function dailyText(){ensureDaily();const d=new Date();return'Pesca do Dia '+d.getDate()+'/'+(d.getMonth()+1)+' no Pesca Arcade: fiz '+fmt(S.daily.best)+' moedas no '+SCENES[dailyScene()].name+'! O mar é o mesmo para todo mundo hoje. Consegue me passar?';}
 
 /* ================= JOGO ================= */
 const G={phase:'idle',hx:TIPX,hy:0,caught:[],time:0,shields:0,ents:[],maxPx:0,reached:0,camY:-SKY,camK:0,dcMsg:false,dcTip:false,hadDuel:false,t:0,rt:0,floats:[],shake:0,castT:0,boatAcc:0,boatTick:0,combo:0,comboT:9,maxCombo:0,slow:0,flash:0,pop:null,
@@ -315,7 +322,7 @@ function startCast(){
   G.phase='down';G.hx=TIPX;G.hy=0;G.caught=[];G.time=timeMax();G.shields=shieldsOf()+(G.boost.escudo?2:0);G.reached=0;G.castT=0;G.combo=0;G.comboT=9;G.maxCombo=0;
   G.hearts=3;G.stun=0;G.freeze=0;G.tutPause=false;G.rev=0;G.revived=false;G.tutor=null;G.duel=null;G.dcMsg=false;G.hadDuel=false;
   if(downCap()<cap()&&(S.tutDc||0)<3){S.tutDc=(S.tutDc||0)+1;G.dcTip=true;}else G.dcTip=false;
-  {const L=G.ents.find(e=>e.legend&&!e.dead);if(L)banner('<b>SONAR: '+L.def.name+' a '+Math.round(L.y/PPM)+' m!</b>Desça até lá para o duelo.',2600);}
+  {const L=G.ents.find(e=>e.legend&&!e.dead);if(L)banner('<b>SONAR: '+L.def.name+' a '+Math.round(L.y/PPM)+'\u00a0m!</b>Desça até lá para o duelo.',2600);}
   if(!S.tut){G.ents=G.ents.filter(e=>e.y>400);G.tutor=ent({kind:'cut',x:TIPX,y:290,vx:0,base:20,r:15,ph:0,z:1,face:1});G.ents.push(G.tutor);}
   $('nav').style.display='none';$('pull').style.display='block';snd('cast');splash(TIPX);
 }
@@ -323,7 +330,7 @@ function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';$('pull').style.d
 function endCast(total){
   // seca de chefão (Lote 5): conta descidas que podiam ter chefão e não tiveram duelo; a Pesca do Dia não entra
   if(G.mode!=='daily'&&depthMax()>=SCENES[S.scene].leg.min+5&&!G.hadDuel)S.legDry=Math.min(99,(S.legDry||0)+1);
-  if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best)S.daily.best=total||0;}
+  if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best){S.daily.best=total||0;S.daily.scene=S.scene;}}
   AUDIO.setIntensity(0);G.mode=null;G.phase='idle';G.hy=0;G.hx=TIPX;G.stun=0;G.tutPause=false;G.rev=0;G.duel=null;genEnts();
   $('nav').style.display='flex';$('pull').style.display='none';S.casts++;G.boost={};checkAch();updateHud();save();
   if(S.casts>=12&&!S.starter&&!S.starterSeen){S.starterSeen=true;S.coinDot=true;$('cdot').style.display='block';save();}
@@ -401,7 +408,7 @@ function catchFish(e){
   else if(e.gold){G.pop={text:'DOURADO!',life:1,col:'#ffd23f'};G.slow=.3;G.flash=.2;burst(e.x,e.y,14,'#fff3a6',170,'star');snd('gold');buzz(60);S.stats.gold++;}
   else{if(G.combo>1)G.pop={text:'COMBO x'+G.combo,life:.9,col:'#7ef0ff'};snd('catch',G.combo);buzz(15);}
   if(G.caught.length>=cap()){addFloat(G.hx,G.hy-36,'ANZOL CHEIO!','#ffd23f',17);if(G.phase==='down')goUp();}
-  else if(G.phase==='down'&&!G.dcMsg&&G.caught.length>=downCap()){G.dcMsg=true;addFloat(W/2,G.hy-36,DOWN_CAP+'/'+DOWN_CAP+' · PESQUE NA SUBIDA!','#ffd23f',17);}
+  else if(G.phase==='down'&&!G.dcMsg&&G.caught.length>=downCap()){G.dcMsg=true;const f=addFloat(W/2,178,DOWN_CAP+'/'+DOWN_CAP+' · PESQUE NA SUBIDA!','#ffd23f',17);f.scr=true;f.life=1.8;}
 }
 const DUELS=['mash','timing','stopgo','sides'];
 function newZone(d){d.z=.2+Math.random()*.6;}
@@ -436,7 +443,7 @@ let fading=false,closedAt=-1e9;
 function fadeTo(cb){const f=$('fade');fading=true;f.classList.add('on');setTimeout(()=>{cb();AUDIO.setScene(S.scene);setTimeout(()=>{f.classList.remove('on');fading=false;},120);},210);}
 // toque que chega durante a transição de mar ou logo depois de fechar um painel não lança a linha (ENG-5/QA-1/QA-3)
 const tapCastOk=()=>!fading&&performance.now()-closedAt>=300;
-function addFloat(x,y,text,color,size=16){const f={x:.5,y:.5,text,color,life:.5,size};f.x=x;f.y=y;f.life=1;G.floats.push(f);}
+function addFloat(x,y,text,color,size=16){const f={x:.5,y:.5,text,color,life:.5,size,scr:false};f.x=x;f.y=y;f.life=1;G.floats.push(f);return f;}
 function doPrestige(){const g=pearlGain();if(g<1)return;S.pearls=(S.pearls||0)+g;S.prestiges=(S.prestiges||0)+1;S.coins=0;S.scene=0;S.unlocked=[true,false,false,false];S.up=Object.assign({},UP0);S.piggy=0;S.earned=0;
   genEnts();closePanel();banner('<b>+'+g+' pérola'+(g>1?'s':'')+'!</b>Barco novo. Agora tudo rende +'+Math.round((pm()-1)*100)+'%.',4200);jingle([523,659,784,1047,1319]);G.flash=.4;}
 function startDaily(){ensureDaily();if(S.daily.tries>=3)return;G.mode='daily';genEnts(mulberry(seedOf(dkey()+'|'+S.scene)));closePanel();banner('<b>Pesca do Dia</b>Mesmo mar para todos hoje. Toque para pescar!',2600);}
@@ -444,7 +451,7 @@ function startDaily(){ensureDaily();if(S.daily.tries>=3)return;G.mode='daily';ge
 function eY(e){return e.kind==='cut'?e.y+Math.sin(G.t*2+e.ph)*8:e.kind==='fish'&&!e.legend?e.y+Math.sin(G.t*1.7+e.ph)*4:e.y;}
 function update(rdt){
   const cast=G.phase==='down'||G.phase==='up';
-  G.rt+=rdt;S.stats.sec+=rdt;if(G.punch>0)G.punch=Math.max(0,G.punch-rdt*7);if(G.shake>0)G.shake-=rdt;if(G.flash>0)G.flash-=rdt;if(G.pop){G.pop.life-=rdt*1.1;if(G.pop.life<=0)G.pop=null;}
+  G.rt+=rdt;S.stats.sec+=rdt;if(G.punch>0)G.punch=Math.max(0,G.punch-rdt*7);if(G.shake>0)G.shake=shakeOn()?G.shake-rdt:0;if(G.flash>0)G.flash-=rdt;if(G.pop){G.pop.life-=rdt*1.1;if(G.pop.life<=0)G.pop=null;}
   if(G.rev>0)return;
   const r=rate();if(r>0){const gg=r*rdt;S.coins+=gg;S.earned=(S.earned||0)+gg;G.boatAcc+=gg;G.boatTick+=rdt;
     if(G.boatTick>2.2&&G.phase==='idle'){const i=Math.floor(Math.random()*S.up.boat);addFloat(AUXX[i],-30,'+'+fmt(Math.max(1,G.boatAcc)),'#ffe066',14);G.boatAcc=0;G.boatTick=0;}}
@@ -898,13 +905,17 @@ function drawLegendCard(x,f){
   x.textAlign='center';txt(x,'PESCA ARCADE',160,26,15,'#fff','#04142a');txt(x,'LENDÁRIO!',160,204,30,'#ffd23f','#04142a');
 }
 const bestFish=()=>Object.keys(S.album).map(id=>FISH[id]).filter(f=>f&&!f.junk).sort((a,b)=>b.val-a.val)[0]||SCENES[0].fish[0];
-function buildCard(kind){const sc=SCENES[S.scene];let def,title,big,bigLabel,text,gold=false;
+/* Lote 8 (pedido do Lote 9): o peixe do cartão é desenhado com o sprite na resolução final (como o tools/icons.mjs faz com
+   fishRes), sem ampliar o bitmap de RES=3. O sprite grande é só deste desenho: o do jogo volta para o cache logo depois. */
+function hiResFish(c,def,r){const k=def.id,old=SPR[k],r0=RES;RES=Math.min(16,Math.max(r0,Math.ceil(r)));delete SPR[k];
+  try{drawFish(c,def,false,.4,false);}finally{RES=r0;if(old)SPR[k]=old;else delete SPR[k];}}
+function buildCard(kind){const sc=SCENES[kind==='daily'?dailyScene():S.scene];let def,title,big,bigLabel,text,gold=false;
   if(kind==='legend'&&legCard){def=FISH[legCard.id];title='CHEFÃO CAPTURADO!';big=def.name;bigLabel='+'+fmt(legCard.val)+' moedas de uma vez';gold=true;text='Pesquei o chefão '+def.name+' no Pesca Arcade e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.';}
   else if(kind==='daily'){ensureDaily();const d=new Date();def=bestFish();title='PESCA DO DIA '+d.getDate()+'/'+(d.getMonth()+1);big=fmt(S.daily.best);bigLabel='moedas no '+sc.name+' · mesmo mar para todos hoje';text=dailyText();}
   else{def=bestFish();title='MEUS RECORDES';big=fmt(S.best.cast);bigLabel='moedas na melhor pescaria';text=shareText();}
   const cvs=drawCard({title,big,bigLabel,gold,footer:'Consegue me passar?',url:GAME_URL,sky:sc.sky,water:[mix(sc.water[0],'#ffffff',.12),sc.water[1]],
     stats:[[S.best.depth+' m','mais fundo'],['x'+S.best.combo,'maior combo'],[fmt(S.best.fish),'peixes'],[String(S.best.legend),'chefões']],
-    hero:c=>{const k=Math.min(500/(def.w*1.5),250/(def.h*1.1));c.translate(def.feat.includes('horn')||def.feat.includes('bill')?-def.w*k*.2:0,0);c.scale(k,k);drawFish(c,def,false,.4,false);}});
+    hero:c=>{const k=Math.min(500/(def.w*1.5),250/(def.h*1.1));c.translate(def.feat.includes('horn')||def.feat.includes('bill')?-def.w*k*.2:0,0);c.scale(k,k);hiResFish(c,def,k*1.25);}});
   return{cvs,text:text+(GAME_URL?'\n'+GAME_URL:'')};}
 function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'pesca-arcade-'+kind+'.png',GAME_URL).then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
   S.stats.shares++;checkAch();save();if(r==='saved')banner('<b>Imagem salva!</b>O texto foi copiado: é só colar no WhatsApp junto com a imagem.',4200);});}
@@ -912,6 +923,19 @@ let VIG=null,VIGH=0,LIMG=null,DARKG=null,BOBG=null,DUELG=null;
 function vignette(){if(VIG&&VIGH===H)return VIG;VIGH=H;VIG=document.createElement('canvas');VIG.width=W;VIG.height=Math.ceil(H);const v=VIG.getContext('2d');const g=v.createRadialGradient(W/2,H*.45,H*.3,W/2,H*.45,H*.85);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,8,20,.38)');v.fillStyle=g;v.fillRect(0,0,W,H);return VIG;}
 const LINEC=['rgba(255,255,255,.92)','#ffe98a','#8fe9ff'],SCNC=new Map();
 function sceneC(sc){let o=SCNC.get(sc);if(!o){o={foam:mix(sc.water[0],'#ffffff',.3),front:mix(sc.water[0],sc.water[1],.06),wallMix:mix(sc.wall,sc.water[1],.45)};SCNC.set(sc,o);}return o;}
+/* Lote 8: textos flutuantes não sobem para trás do painel de profundidade (painel até y=118 e rótulos até ~158) */
+const FLOAT_TOP=158;
+let DEPF='',DEPF_K=0;
+function depthFont(){if(DEPF_K!==F12){DEPF_K=F12;DEPF='700 '+fz(11).toFixed(1)+'px Fredoka,system-ui,sans-serif';}return DEPF;}
+/* Lote 8 (QA-4): faixa do evento medida (measureText + 20), fonte de pelo menos 12 px; se a linha não couber em 340, quebra em nome e descrição */
+let EVS=null,EVS_K='';
+function evStrip(c){const E=evt(),wk=weekend(),k=E.id+'|'+wk+'|'+F12+'|'+(document.fonts?document.fonts.status:'');if(k===EVS_K)return EVS;EVS_K=k;EVS=null;
+  const L=[];if(E.id)L.push([(E.n+' · '+E.d).toUpperCase(),'#ffd23f']);if(wk)L.push(['FIM DE SEMANA: 2x DOURADOS','#fff']);if(!L.length)return null;
+  let z=fz(10.5);c.font=z+'px '+FONT;
+  if(E.id&&c.measureText(L[0][0]).width>340)L.splice(0,1,[E.n.toUpperCase(),'#ffd23f'],[E.d.toUpperCase(),'#ffd23f']);
+  const mw=()=>Math.max(...L.map(l=>c.measureText(l[0]).width));
+  while(z>9&&mw()>340){z-=.5;c.font=z+'px '+FONT;}
+  const lh=Math.round(z*1.5);EVS={lines:L,z,lh,w:Math.min(W-8,mw()+20),h:lh*(L.length-1)+z+12};return EVS;}
 const boatTier=()=>{const t=Object.values(S.up).reduce((a,b)=>a+b,0);return t>=25?2:t>=10?1:0;};
 
 function draw(){
@@ -924,7 +948,7 @@ function draw(){
   if(WATER.ok){c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);c.restore();WATER.render({cam,H,W,t:G.rt,c0:sc.water[0],c1:sc.water[1],scene:S.scene,hx:G.hx,hy:cast?G.hy-cam:H*.5});}
   else{const g=c.createLinearGradient(0,Math.max(0,sy),0,H);g.addColorStop(0,wmix(d0));g.addColorStop(1,wmix(d1));c.fillStyle=g;c.fillRect(-12,Math.max(-12,sy),W+24,H+24);}
   drawUnder(c,sc,cam,sy,t);
-  c.textAlign='left';c.font='700 11px Fredoka,system-ui,sans-serif';
+  c.textAlign='left';c.font=depthFont();
   for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.1)';c.fillRect(34,y,W-68,1);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
   {const y=G.maxPx-cam;if(y<H+20){if(!LIMG){LIMG=c.createLinearGradient(0,0,0,60);LIMG.addColorStop(0,'rgba(0,0,0,.15)');LIMG.addColorStop(1,'rgba(0,0,0,.6)');}c.save();c.translate(0,y);c.fillStyle=LIMG;c.fillRect(0,0,W,H);c.restore();c.textAlign='center';txt(c,'LIMITE DA VARA',W/2,y+22,14,'#ffd23f','rgba(0,0,0,.6)');}}
   const dim=G.phase==='down'&&!canBite(); // peixes que não podem ser pegos agora passam esmaecidos
@@ -967,7 +991,7 @@ function draw(){
   if(G.phase==='up'&&!G.duel&&G.stun<=0){c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=2;c.lineCap='round';for(let i=0;i<9;i++){const x=hash(i+3)*W,y=((hash(i+17)*H+G.rt*(520+i*40))%(H+80))-40;c.beginPath();c.moveTo(x,y);c.lineTo(x,y+26+hash(i)*30);c.stroke();}}
   drawParticles(c,cam);
   c.textAlign='center';
-  for(const f of G.floats){c.globalAlpha=Math.max(0,Math.min(1,f.life*1.6));txt(c,f.text,f.x,f.y-cam,f.size,f.color,'rgba(0,20,35,.75)');}
+  for(const f of G.floats){if(f.scr&&G.duel)continue;c.globalAlpha=Math.max(0,Math.min(1,f.life*1.6));let y=f.scr?f.y+TOPU:f.y-cam;if(cast)y=Math.max(y,FLOAT_TOP+TOPU+f.size);txt(c,f.text,f.x,y,fz(f.size),f.color,'rgba(0,20,35,.75)');}
   c.globalAlpha=1;c.restore();
   c.drawImage(vignette(),0,0,W,H);
   if(G.flash>0){c.fillStyle='rgba(255,255,255,'+Math.min(.5,G.flash)+')';c.fillRect(0,0,W,H);}
@@ -978,8 +1002,8 @@ function draw(){
     hand(c,G.hx+16+p*88,hy2+84,1.5);}
   if(G.duel){const d=G.duel;c.fillStyle='rgba(0,10,20,.32)';c.fillRect(0,0,W,H);c.textAlign='center';
     const stop=d.k==='stopgo'&&d.ph==='stop',ttl=d.k==='mash'?'CHEFÃO! TOQUE RÁPIDO!':d.k==='timing'?'CHEFÃO! TOQUE NO VERDE!':d.k==='stopgo'?(stop?'ELE PUXOU! NÃO TOQUE!':'AGORA! TOQUE RÁPIDO!'):'TOQUE DO LADO DA SETA!';
-    txt(c,ttl,W/2,158,d.k==='sides'?22:24,stop?'#ff8a80':'#ffd23f','#3a0b0b');
-    const bw=230,bx=W/2-bw/2,by=172,pp=Math.max(0,Math.min(1,d.p));c.fillStyle='rgba(0,0,0,.5)';rr(c,bx-3,by-3,bw+6,22,11);c.fill();if(!DUELG){DUELG=c.createLinearGradient(bx,0,bx+bw,0);DUELG.addColorStop(0,'#ff5252');DUELG.addColorStop(.5,'#ffd23f');DUELG.addColorStop(1,'#5ef0a0');}const gr=DUELG;c.fillStyle=d.bad>0?'#ff5252':gr;rr(c,bx,by,Math.max(16,bw*pp),16,8);c.fill();
+    txt(c,ttl,W/2,158+TOPU,d.k==='sides'?22:24,stop?'#ff8a80':'#ffd23f','#3a0b0b');
+    const bw=230,bx=W/2-bw/2,by=172+TOPU,pp=Math.max(0,Math.min(1,d.p));c.fillStyle='rgba(0,0,0,.5)';rr(c,bx-3,by-3,bw+6,22,11);c.fill();if(!DUELG){DUELG=c.createLinearGradient(bx,0,bx+bw,0);DUELG.addColorStop(0,'#ff5252');DUELG.addColorStop(.5,'#ffd23f');DUELG.addColorStop(1,'#5ef0a0');}const gr=DUELG;c.fillStyle=d.bad>0?'#ff5252':gr;rr(c,bx,by,Math.max(16,bw*pp),16,8);c.fill();
     c.fillStyle='rgba(255,255,255,.35)';rr(c,bx+3,by+2,Math.max(10,bw*pp-6),5,2.5);c.fill();
     txt(c,Math.max(0,Math.ceil(d.t))+'s',W/2,by+46,19,'#fff','#0b3a4a');
     const hyS=G.hy-cam;
@@ -995,28 +1019,30 @@ function draw(){
   else if(!cast){
     c.globalAlpha=.7+Math.sin(G.rt*4)*.3;txt(c,G.mode==='daily'?'PESCA DO DIA: TOQUE!':'TOQUE PARA PESCAR',W/2,sy+112,26,G.mode==='daily'?'#ffd23f':'#fff','#0b3a4a');c.globalAlpha=1;
     const pr=(G.rt%1.1)/1.1;c.strokeStyle='rgba(255,255,255,'+(1-pr)+')';c.lineWidth=3;c.beginPath();c.arc(W/2,sy+152,8+pr*22,0,7);c.stroke();hand(c,W/2+6,sy+174-Math.abs(Math.sin(G.rt*5.7))*8,1.4);
-    {const E=evt();if(E.id){c.fillStyle='rgba(4,26,40,.55)';rr(c,W/2-150,64,300,weekend()?38:22,11);c.fill();txt(c,(E.n+' · '+E.d).toUpperCase(),W/2,79,10.5,'#ffd23f','#0b3a4a');}if(weekend())txt(c,'FIM DE SEMANA: 2x DOURADOS',W/2,E.id?95:79,10.5,'#fff','#0b3a4a');
-    const ar=ITEMS.filter(it=>G.arm[it.k]&&S.items[it.k]>0).map(it=>it.n);if(ar.length&&G.mode!=='daily')txt(c,'ATIVO: '+ar.join(' + ').toUpperCase(),W/2,sy+212,12,'#7ef0ff','#0b3a4a');}
+    {const st=evStrip(c);if(st){const y0=64+TOPU;c.fillStyle='rgba(4,26,40,.55)';rr(c,W/2-st.w/2,y0,st.w,st.h,11);c.fill();st.lines.forEach((l,i)=>txt(c,l[0],W/2,y0+15+i*st.lh,st.z,l[1],'#0b3a4a'));}
+    const ar=ITEMS.filter(it=>G.arm[it.k]&&S.items[it.k]>0).map(it=>it.n);if(ar.length&&G.mode!=='daily')txt(c,'ATIVO: '+ar.join(' + ').toUpperCase(),W/2,sy+212,fz(12),'#7ef0ff','#0b3a4a');}
   }else{
+    c.save();c.translate(0,TOPU);
     c.fillStyle='rgba(4,26,40,.66)';rr(c,W/2-122,54,244,64,18);c.fill();c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=2;c.stroke();c.fillStyle='rgba(255,255,255,.08)';rr(c,W/2-120,56,240,26,16);c.fill();
     c.textAlign='left';txt(c,(G.phase==='down'?'▼ ':'▲ ')+Math.max(0,Math.round(G.hy/PPM))+' m',W/2-110,84,25,'#fff','#06222f');
     const n=cap();for(let i=0;i<n;i++){const x=W/2+110-(n-1-i)*(n>9?10:12.5),on=i<G.caught.length;c.fillStyle=on?'#ffd23f':'rgba(255,255,255,.22)';c.beginPath();c.arc(x,76,n>9?4:5,0,7);c.fill();if(on){c.strokeStyle='#b86a00';c.lineWidth=1.2;c.stroke();}}
     const p=Math.max(0,G.time/timeMax()),bw=158;c.fillStyle='rgba(255,255,255,.2)';rr(c,W/2-110,96,bw,11,5.5);c.fill();
     if(p>0){const low=G.time<3&&G.phase==='down';c.fillStyle=low?(Math.sin(G.rt*16)>0?'#ff5252':'#ff8a80'):'#5ef0a0';rr(c,W/2-110,96,Math.max(11,bw*p),11,5.5);c.fill();c.fillStyle='rgba(255,255,255,.35)';rr(c,W/2-108,97,Math.max(7,bw*p-4),3.5,1.75);c.fill();}
     for(let i=0;i<3;i++)heart(c,W/2+68+i*19,101,6.5,i<G.hearts?'#ff5a6e':'rgba(255,255,255,.22)');
-    c.fillStyle='rgba(255,255,255,.2)';rr(c,W-12,140,5,H-290,2.5);c.fill();c.fillStyle='#ffd23f';c.beginPath();c.arc(W-9.5,140+(H-290)*Math.min(1,G.hy/G.maxPx),6,0,7);c.fill();c.strokeStyle='#0b3a4a';c.lineWidth=2;c.stroke();
+    c.fillStyle='rgba(255,255,255,.2)';rr(c,W-12,140,5,H-290-TOPU,2.5);c.fill();c.fillStyle='#ffd23f';c.beginPath();c.arc(W-9.5,140+(H-290-TOPU)*Math.min(1,G.hy/G.maxPx),6,0,7);c.fill();c.strokeStyle='#0b3a4a';c.lineWidth=2;c.stroke();
     c.textAlign='center';
     if(G.mode==='daily')txt(c,'PESCA DO DIA',W/2,136,14,'#ffd23f','#0b3a4a');
-    if(G.phase==='down'&&downCap()<cap()){const k=Math.min(G.caught.length,DOWN_CAP);txt(c,'DESCIDA '+k+'/'+DOWN_CAP,W/2,G.mode==='daily'?154:136,13,k>=DOWN_CAP?'#ffd23f':'#bff3ff','#0b3a4a');}
-    if((S.casts<4||G.dcTip)&&!G.tutPause&&!G.duel){const lim=downCap()<cap(),s=G.phase==='down'?(lim?'DESÇA FUNDO! SÓ '+DOWN_CAP+' PEIXES NA DESCIDA':'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS'):'PEGUE MAIS PEIXES NA SUBIDA!';
-      let z=16;c.font=z+'px '+FONT;const mw=Math.min(W-20,320);while(z>11&&c.measureText(s).width>mw){z--;c.font=z+'px '+FONT;}txt(c,s,W/2,H*.8,z,'#fff','#0b3a4a');}
+    if(G.phase==='down'&&downCap()<cap()&&!G.duel){const k=Math.min(G.caught.length,DOWN_CAP);txt(c,'DESCIDA '+k+'/'+DOWN_CAP,W/2,G.mode==='daily'?154:136,fz(13),k>=DOWN_CAP?'#ffd23f':'#bff3ff','#0b3a4a');}
+    c.restore();
+    if((S.casts<4||G.dcTip)&&!G.tutPause&&!G.duel&&performance.now()>=bannerTill){const lim=downCap()<cap(),s=G.phase==='down'?(lim?'DESÇA FUNDO! SÓ '+DOWN_CAP+' PEIXES NA DESCIDA':'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS'):'PEGUE MAIS PEIXES NA SUBIDA!';
+      let z=16;c.font=z+'px '+FONT;const mw=Math.min(W-20,320);while(z>fz(11)&&c.measureText(s).width>mw){z--;c.font=z+'px '+FONT;}z=Math.max(z,F12);txt(c,s,W/2,H*.8,z,'#fff','#0b3a4a');}
   }
   if(G.pop){const l=G.pop.life,s=30+Math.max(0,l-.7)*40;c.globalAlpha=Math.min(1,l*2.5);c.textAlign='center';txt(c,G.pop.text,W/2,H*.3-(1-l)*18,s,G.pop.col,'#0b2a3a');c.globalAlpha=1;}
 }
 
 /* ================= INTERFACE ================= */
 let lastMute=null;
-function updateHud(){$('coins').textContent=fmt(S.coins);const r=rate();$('rate').innerHTML=(S.pearls?'⦿ +'+Math.round((pm()-1)*100)+'%<br>':'')+(S.x2?'x2 ':'')+(r?'+'+(r<10?r.toFixed(1):fmt(r))+'/s':'');
+function updateHud(){$('coins').textContent=fmt(S.coins);const r=rate();$('rate').innerHTML=(S.pearls?'⦿ +'+Math.round((pm()-1)*100)+'%<br>':'')+(S.x2?'x2 ':'')+(r?'+'+(r<10?dec(r):fmt(r))+'/s':'');
   ensureMissions();ensureDaily();$('mdot').style.display=S.missions.list.some(m=>!m.done)?'block':'none';$('gdot').style.display=chestReady()||dailyReady()?'block':'none';$('ddot').style.display=S.daily.tries<3?'block':'none';$('cdot').style.display=S.coinDot?'block':'none';}
 let panel=null,pend=null;
 function openPanel(p){panel=p;if(p==='coins'&&S.coinDot){S.coinDot=false;$('cdot').style.display='none';}render();$('mbody').scrollTop=0;$('modal').classList.add('on');snd('ui');}
@@ -1097,7 +1123,7 @@ function render(){
       +'<button class="btn g big" data-act="shareimg">Compartilhar meus recordes</button><button class="btn big" data-act="ach">Conquistas ('+achCount()+' de '+ACH.length+')</button><div id="shareout"></div>';}
   else if(panel==='conquistas'){T.textContent='Conquistas';b.innerHTML='<div class="note">'+achCount()+' de '+ACH.length+' conquistas · cada uma dá moedas na hora</div>'+ACH.slice().sort((x,y)=>(S.ach[y[0]]?1:0)-(S.ach[x[0]]?1:0)).map(a=>{const ok=!!S.ach[a[0]];return'<div class="row'+(ok?' gold':' off')+'">'+icon(ok?'trophy':'target')+'<div class="inf"><b>'+a[1]+'</b><div class="d">'+a[2]+'</div></div><b class="rw">'+(ok?'✓':'+'+fmt(achAmt(a)))+'</b></div>';}).join('');}
   else if(panel==='config'){T.textContent='Ajustes';const tg=(k,n,d,on)=>'<div class="row">'+'<div class="inf"><b>'+n+'</b><div class="d">'+d+'</div></div><button class="sw2'+(on?' on':'')+'" data-act="tg" data-k="'+k+'" role="switch" aria-checked="'+on+'" aria-label="'+n+'"><i></i></button></div>';
-    b.innerHTML=tg('music','Música','Uma trilha diferente em cada mar',S.cfg.music&&!S.mute)+tg('sfx','Efeitos sonoros','Fisgadas, moedas e choques',S.cfg.sfx&&!S.mute)+tg('vib','Vibração','Treme o celular nas capturas e nos choques',S.cfg.vib)+tg('lowfx','Gráficos leves','Desliga o efeito de água e reduz a resolução. Use se o jogo estiver travando.',lowfxOn())
+    b.innerHTML=tg('music','Música','Uma trilha diferente em cada mar',S.cfg.music&&!S.mute)+tg('sfx','Efeitos sonoros','Fisgadas, moedas e choques',S.cfg.sfx&&!S.mute)+tg('vib','Vibração','Treme o celular nas capturas e nos choques',S.cfg.vib)+tg('shake','Tremer a tela',reducedMotion()?'Desligado: o aparelho pede menos movimento':'Sacode a imagem nos choques e no chefão',shakeOn())+tg('lowfx','Gráficos leves','Desliga o efeito de água e reduz a resolução. Use se o jogo estiver travando.',lowfxOn())
       +'<h3>Seu progresso</h3><div class="row"><div class="inf"><b>Cópia do progresso</b><div class="d">Gere um código para guardar ou levar o jogo para outro aparelho.</div></div><button class="btn" data-act="export">Gerar</button></div>'
       +'<div class="row"><div class="inf"><b>Restaurar progresso</b><div class="d">Cole um código gerado antes. Substitui o progresso atual.</div></div><button class="btn gray" data-act="import">Colar</button></div><div id="cfgout"></div>'
       +(iapLive()?'<div class="row"><div class="inf"><b>Restaurar compras</b><div class="d">Recupera Sem anúncios, Peixes em dobro e a Oferta inicial.</div></div><button class="btn" data-act="restore">Restaurar</button></div>':'')
@@ -1228,6 +1254,10 @@ window.addEventListener('keydown',e=>{if(G.duel&&G.duel.k==='sides'&&(e.key==='A
 window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;else if(e.key==='ArrowRight')keys.r=false;});
 
 /* ================= INÍCIO ================= */
+/* Lote 8: tremida da tela desligada com "reduzir movimento" do aparelho ou com a chave "Tremer a tela" dos Ajustes */
+const RMQ=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
+const reducedMotion=()=>!!(RMQ&&RMQ.matches);
+const shakeOn=()=>!reducedMotion()&&!(S.cfg&&S.cfg.shake===false);
 let lowfxAuto=false;// ENG-8: shader desligado pela guarda só nesta sessão
 const lowfxOn=()=>!!(S.cfg&&S.cfg.lowfx)||lowfxAuto;
 function resize(){
@@ -1236,7 +1266,13 @@ function resize(){
   const w=Math.max(200,Math.min(vw,560,vh*360/540));app.style.width=w+'px';
   const r=app.getBoundingClientRect();DPR=Math.min(window.devicePixelRatio||1,lowfxOn()?1.25:2);cv.width=Math.round(r.width*DPR);cv.height=Math.round(r.height*DPR);SCALE=r.width/W;H=r.height/SCALE;WATER.setEnabled(!lowfxOn());WATER.resize(r.width,r.height);
   app.style.setProperty('--s',Math.min(1.35,Math.max(.82,SCALE)).toFixed(3));
+  // Lote 8 (AU P0→P1): entalhe do topo (--sat do style.css) em unidades do mundo, para o painel, a faixa e os textos do canvas
+  if(!satProbe){satProbe=document.createElement('div');satProbe.style.cssText='position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--sat)';app.appendChild(satProbe);}
+  satU=(satProbe.getBoundingClientRect().height||0)/SCALE;F12=12/SCALE;
+  // o painel de profundidade (y=54) fica sempre abaixo do HUD de cima, que já desce com o entalhe
+  const hb=($('hud').getBoundingClientRect().bottom-r.top)/SCALE;TOPU=Math.max(satU,hb+2-54);
 }
+let satProbe=null;
 window.addEventListener('resize',resize);window.addEventListener('orientationchange',()=>setTimeout(resize,200));
 /* Ganho dos barcos enquanto o jogo esteve fechado ou em segundo plano (máx. 4 h). */
 function awayGain(since,quiet){const now=Date.now();
@@ -1280,4 +1316,4 @@ resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
 window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText};
+  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},resize};

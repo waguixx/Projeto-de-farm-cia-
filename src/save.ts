@@ -79,13 +79,15 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
     S.pass = { m: str(j.pass.m), xp: j.pass.u === 2 ? xp : Math.min(xp, PASS_STEP * got), got, pgot: int(j.pass.pgot, 0, 0, 10), prem: bool(j.pass.prem), u: 2 };
   }
   S.daily = null;
-  if (isObj(j.daily) && typeof j.daily.day === 'string') S.daily = { day: str(j.daily.day), tries: int(j.daily.tries, 0, 0, 99), best: num(j.daily.best) };
+  // scene (Lote 8): mar do melhor resultado da Pesca do Dia, para o cartão; save antigo ou valor inválido = -1 (o jogo usa o mar atual)
+  if (isObj(j.daily) && typeof j.daily.day === 'string') S.daily = { day: str(j.daily.day), tries: int(j.daily.tries, 0, 0, 99), best: num(j.daily.best), scene: Number.isInteger(j.daily.scene) && j.daily.scene >= 0 && j.daily.scene < lim.scenes ? j.daily.scene : -1 };
   // campos novos (v2): mantidos como vierem, se forem objetos simples e válidos
   S.ach = {}; if (isObj(j.ach)) for (const k of Object.keys(j.ach).slice(0, 200)) if (j.ach[k] === true || j.ach[k] === 1) S.ach[k] = 1;
   const stt = isObj(j.stats) ? j.stats : {};
   S.stats = {}; for (const k of Object.keys(def.stats || {})) S.stats[k] = num(stt[k]);
   const cf = isObj(j.cfg) ? j.cfg : {};
-  S.cfg = { music: bool(cf.music, true), sfx: bool(cf.sfx, true), vib: bool(cf.vib, true), lowfx: bool(cf.lowfx, false) };
+  // shake (Lote 8): chave "Tremer a tela"; padrão ligado (o jogo também desliga com "reduzir movimento" do aparelho)
+  S.cfg = { music: bool(cf.music, true), sfx: bool(cf.sfx, true), vib: bool(cf.vib, true), lowfx: bool(cf.lowfx, false), shake: bool(cf.shake, true) };
   // Lote 6 (GD-I2): a meta da semana conta missões concluídas (12), não peixes (800). Save de antes: converte a proporção, sem fechar a meta sozinho.
   S.week = null;
   if (isObj(j.week) && typeof j.week.k === 'string') {
