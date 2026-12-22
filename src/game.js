@@ -1,4 +1,4 @@
-import {loadState,saveState,clockRolledBack} from './save';
+import {loadState,saveState,clockRolledBack,PASS_STEP,WEEK_GOAL} from './save';
 import {Water} from './water';
 import {AUDIO} from './audio';
 import {drawCard,shareCanvas} from './share';
@@ -63,7 +63,7 @@ const SCENES=[
  {id:'mar',name:'Mar',cost:12500,mult:6,sky:'#ff9e6b',water:['#2b9fdc','#04173a'],wall:'#3a2f66',cut:'jelly',steal:'shark',cutName:'águas-vivas',stealName:'tubarões',
   fish:[F('sardinha','Sardinha',0,30,28,12,'#9db8d9','#4d6f9c','#f1f6fb'),F('robalo','Robalo',15,80,42,19,'#9db39a','#566b55','#f2f5ee'),F('atum','Atum',40,200,52,26,'#3567b0','#ffc928','#e6f1fb'),F('espada','Peixe-espada',80,450,58,20,'#5a69c4','#273590','#e9ebf8','bill'),F('marlim','Marlim-azul',130,1000,68,24,'#1572d3','#0a3f96','#e3f1fd','bill stripes')],
   leg:F('peixelua','Peixe-lua Real',200,20000,84,74,'#8fa3b8','#56687c','#eef3f7','spots')},
- {id:'gelo',name:'Gelo',cost:280000,mult:36,sky:'#123a66',water:['#3f8fb5','#050f2a'],wall:'#9fd6ee',cut:'jellyice',steal:'seal',cutName:'águas-vivas polares',stealName:'focas',
+ {id:'gelo',name:'Gelo',cost:400000,mult:36,sky:'#123a66',water:['#3f8fb5','#050f2a'],wall:'#9fd6ee',cut:'jellyice',steal:'seal',cutName:'águas-vivas polares',stealName:'focas',
   fish:[F('bacalhau','Bacalhau',0,180,40,19,'#a4897c','#6a4a3d','#f1e8e3','spots'),F('salmao','Salmão',15,450,48,21,'#ff8259','#b9350d','#ffe3d8','spots'),F('linguado','Linguado',40,1100,46,26,'#bda985','#86685b','#eadfc8','flat spots'),F('lanterna','Peixe-lanterna',80,2500,42,28,'#51447a','#2a2145','#8a7bb8','lantern'),F('lula','Lula gigante',130,6000,62,26,'#ee6b6b','#b92525','#ffd0d0','squid')],
   leg:F('narval','Narval',200,120000,104,34,'#a9bac6','#6c7f8c','#f3f7fa','horn spots')},
  {id:'abismo',name:'Abismo',cost:30000000,mult:220,sky:'#2b1645',water:['#25508f','#01030d'],wall:'#1a1033',cut:'jellydeep',steal:'shark2',cutName:'águas-vivas abissais',stealName:'tubarões-duende',
@@ -78,6 +78,9 @@ const NOVOS={rio:[F('traira','Traíra',25,20,40,18,'#8a7a52','#4f4326','#e9dfbf'
  gelo:[F('arenque','Arenque',25,750,34,13,'#8fb4c9','#3f6c86','#eef6fa'),F('peixegelo','Peixe-gelo',105,4000,54,20,'#cfeaf5','#7fb6cf','#ffffff','stripes')],
  abismo:[F('dragao','Peixe-dragão',25,4200,50,15,'#3a2a5c','#0e0a1c','#7a68b0','lantern'),F('colossal','Lula-colossal',105,24000,70,28,'#b34a6a','#5e1c33','#f0a9c0','squid')]};
 SCENES.forEach(s=>{s.fish.push(...NOVOS[s.id]);s.fish.sort((a,b)=>a.min-b.min||a.val-b.val);});
+/* Lote 6 (GD-I2 + GD-8): o passe deixou de pagar por peixe, e era ele que bancava boa parte do Rio (~7 mil moedas antes do Mar).
+   Os peixes do Rio (não o chefão) passam a valer RIO_VM vezes mais. As referências (ref/bonus, usadas em baú, pacotes e prêmios) ficam presas aos valores originais. */
+const RIO_VM=1.55;SCENES[0].fish.forEach(f=>{f.val=Math.round(f.val*RIO_VM);});
 JUNK.push(J('lata','Lata de sardinha',6,26,16,'JÁ VEIO ENLATADA!'),J('bau','Baú do tesouro',0,30,26,'TESOURO!!!',1));
 const FISH={};SCENES.forEach(s=>{s.fish.forEach(f=>FISH[f.id]=f);FISH[s.leg.id]=s.leg;});JUNK.forEach(j=>FISH[j.id]=j);
 const SKINS=[{n:'Clássico',hull:'#e5483b',trim:'#ffffff',cost:0},{n:'Banana',hull:'#fdd835',trim:'#7a5230',cost:2500},{n:'Flamingo',hull:'#ff7eb3',trim:'#ffffff',cost:20000},{n:'Pirata',hull:'#3b3f4a',trim:'#d7b46a',cost:150000,flag:'#15161a'},{n:'Dourado',hull:'#ffb300',trim:'#fff3c4',cost:1000000,shine:1},{n:'Neon',hull:'#00bcd4',trim:'#ff4081',cost:-1,shine:1}];
@@ -91,7 +94,7 @@ function canBite(){return G.caught.length<cap()&&!(G.phase==='down'&&G.caught.le
 // V2a (Lote 5): o ladrão só persegue/rouba na subida; na descida o anzol (até 2 peixes) está a salvo dele
 const robbable=()=>G.caught.length>0&&G.phase!=='down';
 const UPS=[
- {k:'rod',name:'Vara',ic:'rod',base:25,g:1.6,max:1e9,label:'Profundidade',val:l=>depthMax(l)+' m'},
+ {k:'rod',name:'Vara',ic:'rod',base:25,g:1.6,g0:1.45,knee:12,max:1e9,label:'Profundidade',val:l=>depthMax(l)+' m'},
  {k:'sink',name:'Chumbada',ic:'sink',base:30,g:1.65,max:15,label:'Descida',val:l=>(vDown(l)/PPM).toFixed(1)+' m/s'},
  {k:'reel',name:'Carretilha',ic:'reel',base:35,g:1.7,max:12,label:'Subida',val:l=>(vUp(l)/PPM).toFixed(1)+' m/s'},
  {k:'hook',name:'Anzol',ic:'hook',base:120,g:2.5,max:10,label:'Peixes por pescaria',val:l=>cap(l)},
@@ -99,13 +102,17 @@ const UPS=[
  {k:'boat',name:'Barco auxiliar',ic:'boat',base:80,g:3,max:6,label:'Pesca automática',val:l=>l+' barco'+(l==1?'':'s')},
  {k:'motor',name:'Motor dos barcos',ic:'motor',base:100,g:1.6,max:15,label:'Velocidade',val:l=>'x'+(1+.35*l).toFixed(2)}
 ];
-const cost=u=>Math.round(u.base*Math.pow(u.g,S.up[u.k]));
+/* Lote 6 (GD-5/GD-8): a vara tem uma curva mais suave nos níveis do Rio (g0 até o joelho) e depois volta ao crescimento normal (g),
+   continuando do preço do joelho. Assim o Rio chega aos 200 m do chefão mais cedo, e o resto da curva não dá salto. */
+const cost=u=>{const l=S.up[u.k];if(!u.knee)return Math.round(u.base*Math.pow(u.g,l));const k=Math.min(l,u.knee);return Math.round(u.base*Math.pow(u.g0,k)*Math.pow(u.g,l-k));};
 const unit=()=>cost(UPS[0]);
 const ru=()=>Math.round(SCENES[S.scene].ref*3*pm());
 const PACKS=[{id:'p1',n:'Punhado de moedas',ic:'coin1',price:'R$ 4,90',m:4,min:800},{id:'p2',n:'Balde de moedas',ic:'coin3',price:'R$ 14,90',m:16,min:4000},{id:'p3',n:'Baú de moedas',ic:'chest',price:'R$ 34,90',m:45,min:15000}];
 const packAmt=p=>Math.max(p.min,Math.round(ru()*p.m));
 const starterAmt=()=>Math.max(1500,Math.round(ru()*8));
 const piggyCap=()=>Math.max(5000,Math.round(ru()*40));
+/* Lote 6: o cofrinho só é vendido com pelo menos metade cheia */
+const piggyOk=()=>(S.piggy||0)>=piggyCap()*.5;
 const RANKS=[['Novato',0],['Pescador',40],['Pescador experiente',150],['Mestre do anzol',500],['Capitão',1500],['Lobo do mar',4000],['Lenda dos mares',10000]];
 const rankOf=n=>{let r=0;RANKS.forEach((x,i)=>{if(n>=x[1])r=i;});return r;};
 const weekend=()=>{const d=new Date().getDay();return d===0||d===6;};
@@ -114,8 +121,8 @@ const monday=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(
 const weekKey=()=>{const t=monday();return t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();};
 const evt=()=>{if(window.__event!==undefined)return EVENTS.find(e=>e.id===window.__event)||{id:'',n:'',d:''};const t=monday(),w=Math.floor(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/6048e5);return EVENTS[((w%EVENTS.length)+EVENTS.length)%EVENTS.length];};
 const ev=id=>evt().id===id;
-const WEEK_GOAL=800;
-function ensureWeek(){if(!S.week||S.week.k!==weekKey())S.week={k:weekKey(),p:0,got:false};}
+/* Lote 6 (GD-I2): a meta da semana conta missões concluídas (WEEK_GOAL=12, em save.ts). */
+function ensureWeek(){if(!S.week||S.week.k!==weekKey())S.week={k:weekKey(),p:0,got:false,u:2};}
 const weekAmt=()=>Math.round(ru()*10);
 const ITEMS=[{k:'isca',n:'Isca dourada',d:'4x mais peixes dourados',m:6,ic:'star'},{k:'ima',n:'Ímã de peixes',d:'Os peixes vêm até o anzol',m:5,ic:'hook'},{k:'escudo',n:'Bolha protetora',d:'+2 escudos contra choques',m:4,ic:'pearl'}];
 const itemCost=it=>Math.round(ru()*it.m);
@@ -172,11 +179,13 @@ function ensureMissions(){
   const k=dkey();if(S.missions&&S.missions.day===k)return;
   const rnd=mulberry(seedOf(k));
   const av=SCENES[S.scene].fish.filter(f=>f.min<=depthMax());const best=av[av.length-1].val;
+  // GD-4 (Lote 6): a missão de peixe só sorteia espécies que o jogador já pescou neste mar (com o álbum vazio, a mais rasa)
+  const seen=av.filter(f=>S.album[f.id]&&S.album[f.id].n>0),pool=seen.length?seen:av.slice(0,1);
   const types=['fish','depth','total','gold','full','combo'];
   for(let i=types.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[types[i],types[j]]=[types[j],types[i]];}
   const list=types.slice(0,3).map(t=>{
-    if(t==='fish'){const f=av[Math.floor(rnd()*av.length)];return{t,id:f.id,n:5+Math.floor(rnd()*6),p:0,r:Math.max(50,best*10)};}
-    if(t==='depth'){const reach=Math.min(depthMax(),timeMax()*vDown()/PPM);return{t,n:Math.max(15,Math.floor(reach*.85/5)*5),p:0,r:Math.max(50,best*15)};}
+    if(t==='fish'){const f=pool[Math.floor(rnd()*pool.length)];return{t,id:f.id,n:5+Math.floor(rnd()*6),p:0,r:Math.max(50,best*10)};}
+    if(t==='depth'){const reach=Math.max(15,Math.floor(Math.min(depthMax(),timeMax()*vDown()/PPM)/5)*5);return{t,n:Math.min(reach,Math.max(15,Math.round(((S.best.depth||0)+20)/5)*5)),p:0,r:Math.max(50,best*15)};}
     if(t==='total')return{t,n:15+Math.floor(rnd()*4)*5,p:0,r:Math.max(50,best*10)};
     if(t==='gold')return{t,n:1,p:0,r:Math.max(100,best*25)};
     if(t==='combo')return{t,n:Math.min(cap(),3),p:0,r:Math.max(50,best*12)};
@@ -202,7 +211,7 @@ function missionProgress(caught,maxM,full,combo){
     else if(m.t==='depth'){if(maxM>=m.n)m.p=m.n;else m.p=Math.max(m.p,Math.floor(maxM));}
     else if(m.t==='combo')m.p=Math.max(m.p,Math.min(m.n,combo));
     else if(m.t==='full'&&full)m.p++;
-    if(m.p>=m.n){m.p=m.n;m.done=true;S.coins+=m.r;msgs.push('Missão concluída! +'+fmt(m.r));}
+    if(m.p>=m.n){m.p=m.n;m.done=true;S.coins+=m.r;ensurePass();S.pass.xp+=PASS_XP.missao;ensureWeek();S.week.p++;msgs.push('Missão concluída! +'+fmt(m.r));}
   }
   return msgs;
 }
@@ -235,8 +244,14 @@ const dailyReady=()=>timeOk()&&S.streak.day!==dkey();
 const dailyN=()=>S.streak.day===dkey(-1)?(S.streak.n%7)+1:1;
 const chestAmt=()=>Math.max(150,ru());
 const dailyAmt=n=>Math.max(200,Math.round(ru()*(.5+.5*n)));
-function ensurePass(){if(!S.pass||S.pass.m!==mkey())S.pass={m:mkey(),xp:0,got:0,pgot:0,prem:false};}
-const passNeed=i=>20*i;
+function ensurePass(){if(!S.pass||S.pass.m!==mkey())S.pass={m:mkey(),xp:0,got:0,pgot:0,prem:false,u:2};}
+/* Lote 6 (GD-I2): o passe anda por missão concluída, bônus diário e chefão vencido (não por peixe).
+   Chefão vale 1 (e não 5): com ~8 duelos por hora ativa (Lote 5), +5 levava o casual de 1 sessão/dia ao nível 10 no dia 12, e o de 3 sessões no dia 7–8. */
+const PASS_XP={missao:3,diario:2,chefe:1};
+const passNeed=i=>PASS_STEP*i;
+/* dias que faltam para o passe do mês acabar (conta hoje); com menos de 7, o premium não é vendido */
+const passDaysLeft=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-d.getDate()+1;};
+const PASS_MIN_DAYS=7;
 const passFree=i=>Math.max(100,Math.round(ru()*(1+.3*i)));
 const passPremTxt=i=>i===10?'Barco Neon':i===5?'1 pérola':'3x moedas';
 function grantPrem(i){if(i===10){S.skins[5]=true;return 'Barco Neon liberado';}if(i===5){S.pearls=(S.pearls||0)+1;return '+1 pérola';}const v=passFree(i)*3;S.coins+=v;return '+'+fmt(v)+' moedas';}
@@ -318,7 +333,7 @@ function finish(){
   let total=0;const news=[];let leg=null;
   for(const c of G.caught){total+=c.val;const a=S.album[c.def.id]||(S.album[c.def.id]={n:0,g:0});if(!a.n)news.push(c.def.name);a.n++;if(c.gold)a.g++;if(c.legend){leg=c;S.best.legend++;}}
   S.coins+=total;S.earned=(S.earned||0)+total;const nf=G.caught.filter(c=>!c.def.junk).length;S.best.fish+=nf;S.piggy=Math.min(piggyCap(),(S.piggy||0)+total*.2);
-  ensurePass();S.pass.xp+=nf+(leg?10:0);ensureWeek();S.week.p+=nf;
+  ensurePass();if(leg)S.pass.xp+=PASS_XP.chefe;ensureWeek();
   const dm=Math.floor(G.reached/PPM);let rec=false;
   const good=total>0&&S.casts>3&&S.casts-(S.lastDbl==null?-9:S.lastDbl)>=3&&total>=S.best.cast*.4;
   if(total>S.best.cast){if(S.best.cast>0&&S.casts>5)rec=true;S.best.cast=total;}
@@ -1041,10 +1056,10 @@ function render(){
     b.querySelectorAll('canvas[data-fish]').forEach(cn=>{const f=FISH[cn.dataset.fish],a=S.album[f.id],x=cn.getContext('2d');x.setTransform(2,0,0,2,0,0);x.translate(f.junk?42:40,30);const k=Math.min(1,56/f.w,25/f.h);x.scale(k,k);drawFish(x,f,!!(a&&a.g),0,!a);});}
   else if(panel==='missions'){T.textContent='Missões';ensureMissions();ensurePass();const p=S.pass,mo=MESES[new Date().getMonth()];
     b.innerHTML='<h3>Missões de hoje</h3>'+S.missions.list.map(m=>'<div class="row">'+icon(m.done?'check':'target')+'<div class="inf"><b>'+mText(m)+'</b><div class="d">'+m.p+' / '+m.n+' · prêmio '+fmt(m.r)+' moedas</div><div class="bar"><i style="width:'+Math.round(m.p/m.n*100)+'%"></i></div></div></div>').join('')
-      +(()=>{ensureWeek();const E=evt(),w=S.week;return'<h3>Esta semana</h3>'+(E.id?'<div class="row gold">'+icon('star')+'<div class="inf"><b>'+E.n+'</b><div class="d">'+E.d+'. Muda toda segunda-feira.</div></div></div>':'')+'<div class="row">'+icon(w.got?'check':'chest')+'<div class="inf"><b>Meta da semana: '+WEEK_GOAL+' peixes</b><div class="d">'+Math.min(w.p,WEEK_GOAL)+' / '+WEEK_GOAL+' · prêmio '+fmt(weekAmt())+' moedas e 2 de cada item</div><div class="bar"><i style="width:'+Math.min(100,Math.round(w.p/WEEK_GOAL*100))+'%"></i></div></div></div>';})()
-      +'<h3>Passe de pesca · '+mo+'</h3><div class="row'+(p.prem?' gold':'')+'">'+icon('ticket')+'<div class="inf"><b>Nível '+p.got+' de 10</b><div class="d">'+(p.got<10?p.xp+' / '+passNeed(p.got+1)+' peixes para o próximo nível':'Passe completo!')+'</div><div class="bar"><i style="width:'+Math.min(100,Math.round(p.xp/passNeed(Math.min(10,p.got+1))*100))+'%"></i></div></div>'+(p.prem?'':'<button class="btn p" data-act="pack" data-id="pass">'+price('pass','R$ 12,90')+'</button>')+'</div>'
+      +(()=>{ensureWeek();const E=evt(),w=S.week;return'<h3>Esta semana</h3>'+(E.id?'<div class="row gold">'+icon('star')+'<div class="inf"><b>'+E.n+'</b><div class="d">'+E.d+'. Muda toda segunda-feira.</div></div></div>':'')+'<div class="row">'+icon(w.got?'check':'chest')+'<div class="inf"><b>Meta da semana: '+WEEK_GOAL+' missões</b><div class="d">'+Math.min(w.p,WEEK_GOAL)+' / '+WEEK_GOAL+' · prêmio '+fmt(weekAmt())+' moedas e 2 de cada item</div><div class="bar"><i style="width:'+Math.min(100,Math.round(w.p/WEEK_GOAL*100))+'%"></i></div></div></div>';})()
+      +'<h3>Passe de pesca · '+mo+'</h3><div class="row'+(p.prem?' gold':'')+'">'+icon('ticket')+'<div class="inf"><b>Nível '+p.got+' de 10</b><div class="d">'+(p.got<10?p.xp+' / '+passNeed(p.got+1)+' pontos para o próximo nível':'Passe completo!')+' · termina em '+passDaysLeft()+' dia'+(passDaysLeft()==1?'':'s')+'</div><div class="bar"><i style="width:'+Math.min(100,Math.round(p.xp/passNeed(Math.min(10,p.got+1))*100))+'%"></i></div></div>'+(p.prem?'':passDaysLeft()<PASS_MIN_DAYS?'<button class="btn p" disabled>Novo passe dia 1º</button>':'<button class="btn p" data-act="pack" data-id="pass">'+price('pass','R$ 12,90')+'</button>')+'</div>'
       +'<div class="tiers">'+[1,2,3,4,5,6,7,8,9,10].map(i=>'<div class="tier'+(i<=p.got?' ok':'')+'"><b>'+i+'</b>'+fmt(passFree(i))+'<div class="pr">'+(i<=p.pgot?'✓ ':'')+passPremTxt(i)+'</div></div>').join('')+'</div>'
-      +'<div class="note">Cada peixe vale 1 ponto e cada lendário vale 10. A linha roxa é do passe premium (modo teste), que reinicia todo mês.</div>';}
+      +'<div class="note">Cada missão concluída vale 3 pontos, o bônus diário vale 2 e cada chefão vale 1. A linha roxa é do passe premium (modo teste), que reinicia todo mês.</div>';}
   else if(panel==='scenes'){T.textContent='Mares';const pg=pearlGain();
     b.innerHTML=SCENES.map((s,i)=>{const un=S.unlocked[i],cur=S.scene===i;
       return'<div class="row">'+scBadge(s)+'<div class="inf"><b>'+s.name+'</b><div class="d">Barcos rendem x'+s.mult+' · perigos: '+s.cutName+' e '+s.stealName+'<br>Chefão: '+(S.album[s.leg.id]?s.leg.name:'???')+' (200 m+)</div></div>'+
@@ -1054,7 +1069,7 @@ function render(){
   else if(panel==='prest'){T.textContent='Aposentar o barco';const pg=pearlGain();
     b.innerHTML='<div class="row gold">'+icon('pearl')+'<div class="inf"><b>+'+pg+' pérola'+(pg==1?'':'s')+'</b><div class="d">Total depois: '+((S.pearls||0)+pg)+' pérolas = +'+(((S.pearls||0)+pg)*10)+'% em tudo</div></div></div>'
       +(pg<5?'<div class="warn"><b>Ainda é cedo.</b> Com menos de 5 pérolas a nova volta demora quase o mesmo que a primeira. Junte mais moedas (o Abismo ajuda muito) antes de aposentar.</div>':'')
-      +'<div class="warn">Você volta para o Rio com 0 moedas e sem melhorias. Mantém: álbum, visuais de barco, recordes, títulos, passe e pérolas.</div>'
+      +'<div class="warn">Você volta para o Rio com 0 moedas e sem melhorias. Mantém: álbum, visuais de barco, recordes, títulos, passe e pérolas. O cofrinho será esvaziado.</div>'
       +'<button class="btn p big" data-act="prestok">Aposentar e ganhar pérolas</button><button class="btn gray big" data-act="scenes">Voltar</button>';}
   else if(panel==='coins'){T.textContent='Loja de moedas';const pg=S.piggy||0;
     b.innerHTML=(iapLive()?'':storeOff()?'<div class="warn"><b>Loja indisponível no momento.</b> Tente de novo mais tarde.</div>':'<div class="warn"><b>Modo teste:</b> as compras ainda não cobram dinheiro de verdade. O pagamento será ligado quando o jogo for publicado como app.</div>')
@@ -1062,7 +1077,7 @@ function render(){
       +PACKS.map(p=>'<div class="row">'+icon(p.ic)+'<div class="inf"><b>'+p.n+'</b><div class="d">+'+fmt(packAmt(p))+' moedas</div></div><button class="btn g" data-act="pack" data-id="'+p.id+'">'+price(p.id,p.price)+'</button></div>').join('')
       +'<div class="row">'+icon('noads')+'<div class="inf"><b>Sem anúncios</b><div class="d">Todas as recompensas de vídeo passam a ser grátis e na hora</div></div>'+(S.noads?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="noads">'+price('noads','R$ 9,90')+'</button>')+'</div>'
       +'<div class="row">'+icon('x2')+'<div class="inf"><b>Peixes em dobro para sempre</b><div class="d">Dobra o valor de venda dos peixes</div></div>'+(S.x2?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="x2">'+price('x2','R$ 19,90')+'</button>')+'</div>'
-      +'<div class="row">'+icon('piggy')+'<div class="inf"><b>Cofrinho</b><div class="d">'+fmt(pg)+' de '+fmt(piggyCap())+' moedas guardadas. Junta 20% de cada pescaria.</div><div class="bar"><i style="width:'+Math.round(pg/piggyCap()*100)+'%"></i></div></div><button class="btn g" data-act="pack" data-id="piggy" '+(pg<1?'disabled':'')+'>'+price('piggy','R$ 9,90')+'</button></div>'
+      +'<div class="row">'+icon('piggy')+'<div class="inf"><b>Cofrinho</b><div class="d">'+fmt(pg)+' de '+fmt(piggyCap())+' moedas guardadas. Junta 20% de cada pescaria'+(piggyOk()?'':'; libera com metade cheia')+'.</div><div class="bar"><i style="width:'+Math.round(pg/piggyCap()*100)+'%"></i></div></div><button class="btn g" data-act="pack" data-id="piggy" '+(!piggyOk()?'disabled':'')+'>'+price('piggy','R$ 9,90')+'</button></div>'
       +'<div class="note">A quantidade de moedas aparece antes da compra e cresce com o seu progresso.</div>';}
   else if(panel==='buy'){T.textContent='Confirmar compra';const p=pend;
     b.innerHTML='<div class="row">'+icon(p.ic)+'<div class="inf"><b>'+p.n+'</b><div class="d">'+p.desc+'</div></div><b style="color:#0b3a4a">'+p.price+'</b></div>'
@@ -1106,7 +1121,7 @@ const storeOff=()=>isNative()&&!iapLive();
 function packInfo(id){
   if(id==='x2')return{id,ic:'x2',n:'Peixes em dobro para sempre',desc:'Valor de venda dos peixes x2',price:price(id,'R$ 19,90')};
   if(id==='noads')return{id,ic:'noads',n:'Sem anúncios',desc:'Recompensas de vídeo grátis e na hora',price:price(id,'R$ 9,90')};
-  if(id==='pass')return{id,ic:'ticket',n:'Passe premium do mês',desc:'Recompensas roxas do passe, incluindo 1 pérola e o Barco Neon',price:price(id,'R$ 12,90')};
+  if(id==='pass')return{id,ic:'ticket',n:'Passe premium do mês',desc:'Libera os prêmios premium dos níveis já alcançados e dos próximos até o fim do mês. Vale só neste aparelho; não é restaurável.',price:price(id,'R$ 12,90')};
   if(id==='starter')return{id,ic:'flag',n:'Oferta inicial',desc:'Barco Pirata + '+fmt(starterAmt())+' moedas',price:price(id,'R$ 4,90'),amt:starterAmt()};
   if(id==='piggy')return{id,ic:'piggy',n:'Cofrinho',desc:'+'+fmt(S.piggy)+' moedas guardadas',price:price(id,'R$ 9,90'),amt:Math.floor(S.piggy)};
   const p=PACKS.find(x=>x.id===id);if(!p)return null;return{id,ic:p.ic,n:p.n,desc:'+'+fmt(packAmt(p))+' moedas',price:price(id,p.price),amt:packAmt(p)};}
@@ -1140,6 +1155,7 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='prestok'){doPrestige();updateHud();save();return;}
   else if(a==='pack'){const id=t.dataset.id;
     if(storeOff()){banner('<b>Loja indisponível no momento</b>Tente de novo mais tarde.',3000);return;}
+    if((id==='piggy'&&!piggyOk())||(id==='pass'&&S.pass&&!S.pass.prem&&passDaysLeft()<PASS_MIN_DAYS))return;
     pend=packInfo(id);if(!pend)return;
     if(iapLive()){closePanel();purchase(id).then(r=>{
       if(r==='pendente')banner('<b>Compra pendente</b>Se o pagamento for aprovado, o item chega sozinho.',4200);
@@ -1172,7 +1188,7 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='wipeok'){noSave=true;try{localStorage.removeItem('pesca-arcade-v1');localStorage.removeItem('pesca-arcade-v1-bak');}catch(err){}location.reload();return;}
   else if(a==='chest'){if(chestReady()){const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú grátis aberto!');coinFly(12);jingle([660,880,1100]);}}
   else if(a==='chestad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú aberto!');coinFly(12);jingle([660,880,1100]);});return;}
-  else if(a==='daily'){if(dailyReady()){const n=dailyN(),v=dailyAmt(n);S.streak={day:dkey(),n};S.coins+=v;if(n===7)ITEMS.forEach(it=>S.items[it.k]++);banner('<b>+'+fmt(v)+' moedas</b>Bônus do dia '+n+'!');coinFly(12);jingle([523,659,784,1047]);}}
+  else if(a==='daily'){if(dailyReady()){const n=dailyN(),v=dailyAmt(n);S.streak={day:dkey(),n};S.coins+=v;if(n===7)ITEMS.forEach(it=>S.items[it.k]++);ensurePass();S.pass.xp+=PASS_XP.diario;const pmsg=checkPass();banner('<b>+'+fmt(v)+' moedas</b>Bônus do dia '+n+'!'+(pmsg.length?'<br>'+pmsg.join('<br>'):''),pmsg.length?3600:2600);coinFly(12);jingle([523,659,784,1047]);}}
   else if(a==='dailych'){startDaily();updateHud();return;}
   else if(a==='share'||a==='sharel'||a==='sharedaily'){const s=a==='share'?shareText():a==='sharedaily'?dailyText():'Pesquei o chefão '+FISH[legCard.id].name+' no Pesca Arcade e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.',out=$('shareout')||t.parentNode,
       fail=()=>{if($('shareout'))$('shareout').innerHTML='<textarea rows="6" readonly>'+s+'</textarea><div class="note">Segure o texto para copiar.</div>';else banner(s.replace(/\n/g,'<br>'),5000);};
@@ -1264,4 +1280,4 @@ resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
 window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;}};
+  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText};

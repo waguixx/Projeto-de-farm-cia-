@@ -195,6 +195,69 @@ await run('tutDc acima do teto', { ...v1, tutDc: 99 }, async p => { check('tutDc
 await run('save antigo sem legDry', v1, async p => { check('save antigo: legDry = 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
 await run('legDry inválido', { ...v1, legDry: 'x' }, async p => { check('legDry lixo: volta a 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
 await run('legDry acima do teto', { ...v1, legDry: 999 }, async p => { check('legDry 999: fica em 99', await p.evaluate(() => __pesca.S.legDry === 99)); });
+// Lote 6 (GD-I2): passe em pontos e meta da semana em missões, com migração de saves antigos
+const mk = (() => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); })();
+const wk = (() => { const d = new Date(), t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); })();
+await run('passe antigo (XP em peixes)', { ...v1, pass: { m: mk, xp: 150, got: 5, pgot: 3, prem: true } }, async p => {
+  const s = await S(p);
+  check('passe antigo: XP cai para o piso do nível (80), nível e premium mantidos', s.pass.xp === 80 && s.pass.got === 5 && s.pass.pgot === 3 && s.pass.prem === true && s.pass.u === 2, JSON.stringify(s.pass));
+  const r = await p.evaluate(() => { __pesca.checkPass(); return __pesca.S.pass.got; });
+  check('passe antigo: checkPass não sobe nem baixa o nível', r === 5, String(r));
+});
+await run('passe antigo com XP abaixo do piso', { ...v1, pass: { m: mk, xp: 30, got: 5, pgot: 0, prem: false } }, async p => {
+  const s = await S(p); check('passe antigo: XP menor que o piso fica como está e o nível não baixa', s.pass.xp === 30 && s.pass.got === 5, JSON.stringify(s.pass));
+});
+await run('passe novo (u=2)', { ...v1, pass: { m: mk, xp: 70, got: 4, pgot: 0, prem: false, u: 2 } }, async p => {
+  const s = await S(p); check('passe u=2: XP mantido', s.pass.xp === 70 && s.pass.got === 4, JSON.stringify(s.pass));
+});
+await run('meta da semana antiga (peixes)', { ...v1, week: { k: wk, p: 400, got: false } }, async p => {
+  const s = await S(p); check('semana antiga: 400 de 800 peixes viram 6 de 12 missões', s.week.p === 6 && !s.week.got && s.week.u === 2, JSON.stringify(s.week));
+});
+await run('meta da semana antiga quase cheia', { ...v1, week: { k: wk, p: 900, got: false } }, async p => {
+  const s = await S(p); check('semana antiga: nunca fecha sozinha (máx. 11)', s.week.p === 11 && !s.week.got, JSON.stringify(s.week));
+});
+await run('meta da semana antiga já ganha', { ...v1, week: { k: wk, p: 900, got: true } }, async p => {
+  const s = await S(p); check('semana antiga ganha: continua ganha', s.week.got === true, JSON.stringify(s.week));
+});
+await run('pontos do passe', { ...v1, pass: { m: mk, xp: 0, got: 0, pgot: 0, prem: false, u: 2 }, streak: { day: '2020-1-1', n: 0 } }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca; P.openPanel('gift'); const b = document.querySelector('#mbody [data-act="daily"]'); const x0 = P.S.pass.xp; if (b) b.click();
+    const x1 = P.S.pass.xp, m = P.S.missions.list[0]; m.done = false; m.t = 'total'; m.n = 1; m.p = 0; P.ensureWeek(); const w0 = P.S.week.p;
+    P.G.caught = [{ def: P.SCENES[0].fish[0], val: 1, gold: false }]; P.G.reached = 0; P.G.maxCombo = 0; P.finish(); P.closeResult();
+    return { daily: x1 - x0, miss: P.S.pass.xp - x1, week: P.S.week.p - w0, txt: document.body.innerHTML.includes('peixes para o próximo') }; });
+  check('passe: bônus diário +2, missão +3, meta da semana +1 por missão', r.daily === 2 && r.miss === 3 && r.week === 1, JSON.stringify(r));
+});
+// GD-4: missão de profundidade baseada no recorde e missão de peixe só com espécies do álbum (30 dias de sorteio)
+await run('missões GD-4', { ...v1, scene: 0, up: { ...v1.up, rod: 10, line: 9, sink: 8 }, album: { lambari: { n: 3, g: 0 }, tilapia: { n: 1, g: 0 } }, best: { ...v1.best, depth: 42 } }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca, real = Date.now, out = { fish: [], depth: [] };
+    for (let i = 0; i < 30; i++) { Date.now = () => real() + i * 864e5; P.S.missions = null; P.ensureMissions(); for (const m of P.S.missions.list) { if (m.t === 'fish') out.fish.push(m.id); if (m.t === 'depth') out.depth.push(m.n); } }
+    Date.now = real; return out; });
+  check('GD-4: missão de peixe só sorteia espécies já pescadas', r.fish.length > 0 && r.fish.every(id => id === 'lambari' || id === 'tilapia'), JSON.stringify(r.fish));
+  check('GD-4: missão de profundidade = recorde + 20 arredondado (60 m)', r.depth.length > 0 && r.depth.every(n => n === 60), JSON.stringify(r.depth));
+});
+// Lote 6 (GD-5/GD-8): custos novos não invalidam saves com mares e melhorias comprados nos preços antigos
+await run('save antigo com Gelo e Abismo comprados', { ...v1, scene: 3, unlocked: [true, true, true, true], up: { rod: 30, sink: 15, reel: 12, hook: 10, line: 25, boat: 6, motor: 15 }, coins: 5e6 }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca; return { sc: P.S.scene, un: P.S.unlocked.join(), up: Object.values(P.S.up).join('/'), c: P.UPS.map(u => P.cost(u)), coins: P.S.coins }; });
+  check('custos novos: mares e melhorias do save antigo mantidos', r.sc === 3 && r.un === 'true,true,true,true' && r.up === '30/15/12/10/25/6/15' && r.coins >= 5e6, JSON.stringify(r));
+  check('custos novos: todos os preços finitos e positivos', r.c.every(c => Number.isFinite(c) && c > 0), r.c.join(','));
+  const k = await p.evaluate(() => { const P = __pesca, u = P.UPS[0], out = []; const l0 = P.S.up.rod; for (let l = 0; l <= 16; l++) { P.S.up.rod = l; out.push(P.cost(u)); } P.S.up.rod = l0; return out; });
+  check('vara: preço sempre sobe, sem salto no joelho', k.every((c, i) => i === 0 || (c > k[i - 1] && c <= k[i - 1] * 1.61)), k.join(','));
+});
+// Cofrinho só com metade cheia; aviso no prestígio
+await run('cofrinho', { ...v1, piggy: 10 }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca; P.openPanel('coins'); const b = document.querySelector('#mbody [data-id="piggy"]'); const d0 = b.disabled;
+    P.S.piggy = P.piggyCap() * .6; P.openPanel('coins'); const d1 = document.querySelector('#mbody [data-id="piggy"]').disabled; P.openPanel('prest'); const t = document.getElementById('mbody').textContent; P.closePanel(); return { d0, d1, t: t.includes('O cofrinho será esvaziado') }; });
+  check('cofrinho: travado abaixo de 50%, liberado acima; prestígio avisa que esvazia', r.d0 === true && r.d1 === false && r.t, JSON.stringify(r));
+});
+// Passe premium: dias restantes e venda fechada nos últimos 6 dias do mês
+await run('passe premium no fim do mês', { ...v1, pass: null }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca, R = Date, at = t => { window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(t); } static now() { return t; } }; };
+    const y = new R().getFullYear(), out = {};
+    at(new R(y, 0, 27, 12).getTime()); P.S.pass = null; P.openPanel('missions'); let b = document.querySelector('#mbody .btn.p'); out.fim = { txt: b && b.textContent, dis: b && b.disabled, dias: P.passDaysLeft(), termina: document.getElementById('mbody').textContent.includes('termina em 5 dias') };
+    at(new R(y, 0, 10, 12).getTime()); P.S.pass = null; P.openPanel('missions'); b = document.querySelector('#mbody [data-id="pass"]'); out.meio = { ok: !!b && !b.disabled, dias: P.passDaysLeft() };
+    window.Date = R; P.closePanel(); return out; });
+  check('passe premium: dia 27/jan mostra "termina em 5 dias" e botão desabilitado "Novo passe dia 1º"', r.fim.dias === 5 && r.fim.termina && r.fim.dis === true && /Novo passe dia 1º/.test(r.fim.txt || ''), JSON.stringify(r.fim));
+  check('passe premium: dia 10/jan vende normalmente', r.meio.ok && r.meio.dias === 22, JSON.stringify(r.meio));
+});
 // Lote 4: guarda de FPS só na sessão (ENG-8) e lowfx antes do WebGL (ENG-7)
 await run('lowfx=true de save antigo', { ...v1, cfg: { music: true, sfx: true, vib: true, lowfx: true } }, async p => {
   const r = await p.evaluate(() => ({ lowfx: __pesca.S.cfg.lowfx, ok: __pesca.waterOk, ctx: __pesca.waterCtx, gl: document.getElementById('gl').style.display }));
@@ -265,7 +328,7 @@ await run('txDone inválido', { ...v1, txDone: [1, '', 'x'.repeat(400), null, ..
 });
 await run('PWA com LIVE desligado', v1, async p => {
   await p.evaluate(() => __pesca.openPanel('coins'));
-  check('PWA: loja continua em modo teste com os preços padrão', await p.evaluate(() => { const h = document.getElementById('mbody').innerHTML; return /Modo teste/.test(h) && /R\$ 4,90/.test(h) && !/indisponível/.test(h) && !document.querySelector('#mbody [data-act="pack"]:disabled'); }));
+  check('PWA: loja continua em modo teste com os preços padrão', await p.evaluate(() => { const h = document.getElementById('mbody').innerHTML; return /Modo teste/.test(h) && /R\$ 4,90/.test(h) && !/indisponível/.test(h) && !document.querySelector('#mbody [data-act="pack"]:not([data-id="piggy"]):disabled'); }));
 });
 await run('loja: compra aprovada depois do tempo de espera', v1, async p => {
   await ligaLoja(p);

@@ -5,6 +5,9 @@
 export const KEY = 'pesca-arcade-v1';
 export const BAK = 'pesca-arcade-v1-bak';
 export const SAVE_VERSION = 2;
+/** Passe: pontos por nível (passNeed(i) = PASS_STEP * i). Meta da semana: missões concluídas. Usados também pelo game.js. */
+export const PASS_STEP = 16;
+export const WEEK_GOAL = 12;
 
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -69,7 +72,12 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
     if (list.length) S.missions = { day: str(j.missions.day), list };
   }
   S.pass = null;
-  if (isObj(j.pass) && typeof j.pass.m === 'string') S.pass = { m: str(j.pass.m), xp: int(j.pass.xp), got: int(j.pass.got, 0, 0, 10), pgot: int(j.pass.pgot, 0, 0, 10), prem: bool(j.pass.prem) };
+  // Lote 6 (GD-I2): o passe passou a contar pontos (missão +3, bônus diário +2, chefão +5) e não peixes.
+  // Save de antes (sem u=2): o XP em peixes cai para o piso do nível já alcançado; got/pgot nunca baixam.
+  if (isObj(j.pass) && typeof j.pass.m === 'string') {
+    const got = int(j.pass.got, 0, 0, 10), xp = int(j.pass.xp);
+    S.pass = { m: str(j.pass.m), xp: j.pass.u === 2 ? xp : Math.min(xp, PASS_STEP * got), got, pgot: int(j.pass.pgot, 0, 0, 10), prem: bool(j.pass.prem), u: 2 };
+  }
   S.daily = null;
   if (isObj(j.daily) && typeof j.daily.day === 'string') S.daily = { day: str(j.daily.day), tries: int(j.daily.tries, 0, 0, 99), best: num(j.daily.best) };
   // campos novos (v2): mantidos como vierem, se forem objetos simples e válidos
@@ -78,7 +86,12 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   S.stats = {}; for (const k of Object.keys(def.stats || {})) S.stats[k] = num(stt[k]);
   const cf = isObj(j.cfg) ? j.cfg : {};
   S.cfg = { music: bool(cf.music, true), sfx: bool(cf.sfx, true), vib: bool(cf.vib, true), lowfx: bool(cf.lowfx, false) };
-  S.week = null; if (isObj(j.week) && typeof j.week.k === 'string') S.week = { k: str(j.week.k), p: int(j.week.p), got: bool(j.week.got) };
+  // Lote 6 (GD-I2): a meta da semana conta missões concluídas (12), não peixes (800). Save de antes: converte a proporção, sem fechar a meta sozinho.
+  S.week = null;
+  if (isObj(j.week) && typeof j.week.k === 'string') {
+    const got = bool(j.week.got), p = int(j.week.p);
+    S.week = { k: str(j.week.k), p: j.week.u === 2 || got ? p : Math.min(WEEK_GOAL - 1, Math.floor(p * WEEK_GOAL / 800)), got, u: 2 };
+  }
   S.prestiges = int(j.prestiges);
   // bolsa diária de vídeos premiados (baú e item): dia da contagem e quantos já foram usados
   const ab = isObj(j.adbag) ? j.adbag : {};

@@ -93,28 +93,35 @@ Os módulos novos são TypeScript em modo estrito.
 
 `tools/sim.mjs` joga o jogo de verdade (mesmo código de colisão, geração de peixes e loja) com o tempo
 acelerado. Dia 1: 60 min seguidos. Dias seguintes: 3 sessões de 8 min com renda offline, baú e bônus diário.
-Três partidas por perfil, sem evento semanal ativo.
+Mediana de 5 partidas por perfil (Lote 6), sem evento semanal ativo. O robô tem ruído de ±1,5 min por partida
+no Mar, então diferenças menores que isso não querem dizer nada.
 
 | Perfil de jogador | Mar | Gelo | Abismo | 2ª volta após aposentar (Gelo) |
 |---|---|---|---|---|
-| Casual | 16 min | 54 min | dia 4 | 24 min |
-| Médio | 15 min | 51 min | dia 4 | 21 min |
-| Bom | 12 min | 47 min | dia 4 | 19 min |
-| Médio vendo anúncios | 16 min | 51 min | dia 4 | 22 min |
+| Casual | 15 min | 53 min | dia 4 | 13 min |
+| Médio | 15 min | 51 min | dia 4 | 11 min |
+| Bom | 12 min | 48 min | dia 4 | 12 min |
+| Médio vendo anúncios | 16 min | 49 min | dia 4 | 12 min |
 
-Metas: Mar em 12–15 min, Gelo em 45–60 min, Abismo em vários dias. O perfil casual passa 1 min da meta do Mar.
+Metas: Mar em 12–15 min, Gelo em 45–60 min, Abismo em vários dias (não antes do dia 3).
+Passe: o casual com 1 sessão por dia chega ao nível 10 no dia 15 (meta: dia 14–24). Meta da semana: dia 4–5.
 
 O que mudou em relação ao original, e por quê:
 
-- **Mar: 3.000 → 14.000 moedas.** No original o robô liberava o Mar em 3 min.
-- **Gelo: 450.000 → 280.000.** Com o custo antigo o Gelo só saía no segundo dia.
+- **Mar: 3.000 → 12.500 moedas.** No original o robô liberava o Mar em 3 min.
+- **Gelo: 450.000 → 400.000.** Com o custo antigo o Gelo só saía no segundo dia. O Lote 6 subiu de 280 mil para 400 mil
+  porque o Rio ficou mais rápido (abaixo) e o Gelo do médio caía para 40 min.
 - **Renda offline: 100% → 35% (por até 4 h).** Era ela que liberava tudo: o Abismo saía no dia 3 quase sem jogar.
 - **Pérolas: raiz quadrada → potência 0,42.** A fórmula antiga dava +2100% no primeiro prestígio; agora fica perto de +200% aposentando por volta do dia 8.
 - **Aposentar cedo não compensa** (1 ou 2 pérolas logo ao liberar o Gelo): o jogo agora avisa isso na tela.
+- **Passe e meta da semana (Lote 6):** o passe conta pontos (missão +3, bônus diário +2, chefão +1; 16 pontos por nível)
+  e a meta da semana conta 12 missões. Antes os dois contavam peixes, e o passe pagava ~7 mil moedas no Rio.
+- **Peixes do Rio valem 1,55x (Lote 6, `RIO_VM`)** para repor essas moedas. Baú, pacotes e prêmios continuam presos aos valores originais.
+- **Vara com curva mais suave no Rio (Lote 6):** cresce 1,45x por nível até o nível 12 (210 m, o chefão do Rio) e 1,6x depois.
 
-Limites da simulação: o robô não pega chefões (o anzol enche antes dos 200 m, como acontece com quem não desvia
-dos peixes de propósito) e joga de forma mais regular que uma pessoa. Os duelos foram medidos à parte, com
-40 tentativas por chefão: casual vence 100% / 95% / 80% / 70% (Rio, Mar, Gelo, Abismo), médio 100% / 100% / 100% / 88%.
+Limites da simulação: o robô joga de forma mais regular que uma pessoa, segue sempre a mesma regra de compra
+(compra o mais barato e para de gastar perto da meta do próximo mar) e só aperta SUBIR no perfil `puxa`.
+Duelos medidos à parte com `npm run sim -- --chefes`.
 
 ## Onde mexer nos números
 
@@ -123,6 +130,8 @@ Tudo em `src/game.js`:
 - `SCENES`: custo e multiplicador de cada mar, peixes e chefões. `NOVOS`: peixes adicionados.
 - `UPS`: preço e crescimento de cada melhoria.
 - `ECO`: renda offline (35% por até 4 h) e fórmula das pérolas.
-- `EVENTS`, `WEEK_GOAL`, `ACH`, `ITEMS`: eventos semanais, meta da semana, conquistas e itens.
+- `EVENTS`, `ACH`, `ITEMS`: eventos semanais, conquistas e itens. `PASS_XP`: pontos do passe; `RIO_VM`: valor dos peixes do Rio.
+- Em `src/save.ts`: `PASS_STEP` (pontos por nível do passe) e `WEEK_GOAL` (missões da meta da semana).
 
-Depois de mexer, rode `npm run build && npm run sim` para ver o efeito no ritmo.
+Depois de mexer, rode `npm run build && npm run sim` para ver o efeito no ritmo. Opções do robô: `--perfil=casual|medio|bom|passivo|mergulhador|puxa`,
+`--seeds=5`, `--sessoes=1 --dia1=15 --dias=30` (jogador de 1 sessão por dia, para o passe), `--custos=mar,gelo,abismo` e `--achs`.
