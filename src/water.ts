@@ -59,14 +59,18 @@ export class Water {
   private gl: WebGLRenderingContext | null = null;
   private u: Record<string, WebGLUniformLocation | null> = {};
   private quality = .55;
+  /** ENG-7: o contexto WebGL só é criado quando o jogo liga a água (setEnabled), depois de ler `lowfx` no save. */
+  private enabled = false;
+  private lose: WEBGL_lose_context | null = null;
 
   constructor(before: HTMLElement) {
     this.cv = document.createElement('canvas');
     this.cv.id = 'gl';
+    this.cv.style.display = 'none';
     before.parentElement!.insertBefore(this.cv, before);
     this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; this.cv.style.display = 'none'; });
-    this.cv.addEventListener('webglcontextrestored', () => this.init());
-    this.init();
+    // contexto devolvido pelo navegador: só religa se a água ainda estiver ligada
+    this.cv.addEventListener('webglcontextrestored', () => { if (this.enabled) this.init(); });
   }
 
   private init() {
@@ -82,11 +86,24 @@ export class Water {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       for (const n of ['uSize', 'uCam', 'uT', 'uGlow', 'uRay', 'uC0', 'uC1', 'uTint', 'uHook']) this.u[n] = gl.getUniformLocation(pr, n);
-      this.gl = gl; this.ok = true; this.cv.style.display = 'block';
+      this.lose = gl.getExtension('WEBGL_lose_context'); this.gl = gl; this.ok = true; this.cv.style.display = 'block';
     } catch (e) { this.ok = false; this.gl = null; this.cv.style.display = 'none'; }
   }
 
-  setEnabled(on: boolean) { if (!on) { this.ok = false; this.cv.style.display = 'none'; } else if (!this.ok) this.init(); }
+  /** Liga ou desliga a água. Desligar libera o contexto WebGL (loseContext); religar pede o contexto de volta. */
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    const gl = this.gl, lose = this.lose;
+    if (!on) {
+      this.ok = false; this.cv.style.display = 'none';
+      if (gl && lose && !gl.isContextLost()) lose.loseContext();
+    } else if (!this.ok) {
+      if (gl && gl.isContextLost()) { try { if (lose) lose.restoreContext(); } catch (e) { /* perdido pelo sistema: o navegador devolve sozinho */ } }
+      else this.init();
+    }
+  }
+  /** Para testes: há um contexto WebGL vivo? */
+  get hasContext() { return !!this.gl && !this.gl.isContextLost(); }
 
   private lw = 0; private lh = 0;
   /** Reduz a resolução do shader (usado quando o aparelho não aguenta 60 fps). */

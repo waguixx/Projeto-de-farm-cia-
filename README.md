@@ -20,7 +20,7 @@ Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`p
 | `npm test` | testes de save, relógio, telas, PWA offline e `file://` |
 | `npm run shots` | prints em 390x780 de cada mar, menu e situação + erros de console + desempenho |
 | `npm run sim` | robô jogador que mede o ritmo da economia |
-| `npm run perf` | fps com e sem o shader de água |
+| `npm run perf` | gradientes e KB alocados por quadro no Abismo com 6 barcos (reprova acima de 30 gradientes ou 40 KB); ms de script com CPU 1x e 4x só como relatório |
 | `npm run icons` | gera os ícones de novo |
 
 Os scripts de teste usam Playwright (`npm i -D playwright && npx playwright install chromium`, se ainda não tiver).

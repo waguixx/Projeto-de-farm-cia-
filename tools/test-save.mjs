@@ -187,6 +187,35 @@ await run('relógio travado há 49 h (save)', { ...v1, ach: semConquistas, maxT:
   check('save com maxT +30 dias e rbSeen de 49 h: libera ao abrir', await p.evaluate(() => __pesca.S.rbSeen === 0 && __pesca.S.maxT <= Date.now() + 1000));
 });
 await run('save antigo sem rbSeen', v1, async p => { check('save antigo: rbSeen = 0', await p.evaluate(() => __pesca.S.rbSeen === 0)); });
+// Lote 4: guarda de FPS só na sessão (ENG-8) e lowfx antes do WebGL (ENG-7)
+await run('lowfx=true de save antigo', { ...v1, cfg: { music: true, sfx: true, vib: true, lowfx: true } }, async p => {
+  const r = await p.evaluate(() => ({ lowfx: __pesca.S.cfg.lowfx, ok: __pesca.waterOk, ctx: __pesca.waterCtx, gl: document.getElementById('gl').style.display }));
+  check('lowfx=true: continua respeitado (sem shader e sem contexto WebGL criado)', r.lowfx === true && !r.ok && !r.ctx && r.gl === 'none', JSON.stringify(r));
+  await p.evaluate(() => { __pesca.openPanel('config'); document.querySelector('[data-k="lowfx"]').click(); });
+  await p.waitForTimeout(300);
+  const q = await p.evaluate(() => ({ lowfx: __pesca.S.cfg.lowfx, ok: __pesca.waterOk }));
+  check('lowfx: desligar em Ajustes liga a água de novo', q.lowfx === false && q.ok, JSON.stringify(q));
+});
+await run('guarda de FPS', v1, async p => {
+  const ok0 = await p.evaluate(() => __pesca.waterOk);
+  if (!ok0) { check('guarda de FPS: navegador de teste sem WebGL (pulado)', true); return; }
+  const a = await p.evaluate(() => { const P = __pesca; for (let i = 0; i < 400; i++) P.fpsGuard(.5); return { auto: P.lowfxAuto, ok: P.waterOk }; });
+  check('guarda: quadros >100 ms (aba voltando, anúncio) não contam', !a.auto && a.ok, JSON.stringify(a));
+  const b = await p.evaluate(() => { const P = __pesca; for (let i = 0; i < 400; i++) P.fpsGuard(1 / 30); P.save(); return { auto: P.lowfxAuto, ok: P.waterOk, ctx: P.waterCtx, cfg: P.S.cfg.lowfx, salvo: JSON.parse(localStorage.getItem('pesca-arcade-v1')).cfg.lowfx }; });
+  check('guarda: 30 fps contínuos desligam o shader só nesta sessão (não grava lowfx)', b.auto && !b.ok && !b.cfg && b.salvo === false, JSON.stringify(b));
+  await p.waitForTimeout(200);
+  check('guarda: ao desligar, o contexto WebGL é liberado', !(await p.evaluate(() => __pesca.waterCtx)));
+  await p.reload(); await p.waitForFunction(() => !!window.__pesca);
+  check('guarda: ao reabrir o jogo, a água volta', await p.evaluate(() => __pesca.waterOk && !__pesca.lowfxAuto && __pesca.S.cfg.lowfx === false));
+});
+await run('contexto WebGL perdido e devolvido', v1, async p => {
+  const ok0 = await p.evaluate(() => __pesca.waterOk);
+  if (!ok0) { check('contexto: navegador de teste sem WebGL (pulado)', true); return; }
+  const r = await p.evaluate(() => new Promise(res => { const cv = document.getElementById('gl'), gl = cv.getContext('webgl'), ext = gl.getExtension('WEBGL_lose_context');
+    __pesca.S.cfg.lowfx = true; cv.addEventListener('webglcontextlost', () => setTimeout(() => { ext.restoreContext(); setTimeout(() => res({ ok: __pesca.waterOk, vis: cv.style.display }), 300); }, 50), { once: true });
+    window.dispatchEvent(new Event('resize')); }));
+  check('contexto devolvido com lowfx ligado: a água não religa', !r.ok && r.vis === 'none', JSON.stringify(r));
+});
 { const { browser, ctx, page: a, errors } = await open(srv.url, { storage: v1 });
   try {
     const b = await ctx.newPage(); await b.goto(srv.url); await b.waitForFunction(() => !!window.__pesca); await a.waitForTimeout(300);
