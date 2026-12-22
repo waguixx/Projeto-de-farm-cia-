@@ -51,14 +51,19 @@ export function drawCard(o: CardOpts): HTMLCanvasElement {
 }
 
 export type ShareResult = 'shared' | 'saved' | 'cancelled' | 'failed';
-export async function shareCanvas(cv: HTMLCanvasElement, text: string, name = 'pesca-arcade.png'): Promise<ShareResult> {
+/** `url` (o GAME_URL, quando existir) vai à parte no navigator.share, para o link ficar clicável; sai do texto para não repetir. */
+export async function shareCanvas(cv: HTMLCanvasElement, text: string, name = 'pesca-arcade.png', url = ''): Promise<ShareResult> {
   try {
     const blob: Blob | null = await new Promise(r => cv.toBlob(r, 'image/png'));
     if (!blob) return 'failed';
     const nav: any = navigator;
     try {
       const file = new File([blob], name, { type: 'image/png' });
-      if (nav.canShare && nav.canShare({ files: [file] })) { await nav.share({ files: [file], text, title: 'Pesca Arcade' }); return 'shared'; }
+      if (nav.canShare && nav.canShare({ files: [file] })) {
+        const data: any = { files: [file], text, title: 'Pesca Arcade' };
+        if (url) { data.url = url; data.text = text.split('\n' + url).join(''); }
+        await nav.share(data); return 'shared';
+      }
     } catch (e: any) { if (e && e.name === 'AbortError') return 'cancelled'; }
     try { await navigator.clipboard.writeText(text); } catch { /* sem permissão: segue só com a imagem */ }
     const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);

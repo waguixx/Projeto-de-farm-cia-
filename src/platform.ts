@@ -114,6 +114,21 @@ async function adConsent(): Promise<void> {
   } catch { /* sem resposta do Google: o SDK do AdMob segue as regras padrão de anúncios não personalizados */ }
 }
 
+/** Ajustes > Privacidade > "Revisar anúncios": reabre as opções de privacidade do UMP (só no nativo com anúncios ligados).
+ * Resolve false se o plugin não oferecer o formulário (aí o jogo avisa a pessoa). */
+export async function adPrivacy(): Promise<boolean> {
+  const a = admob();
+  if (!adsLive() || !a) return false;
+  try {
+    if (typeof a.showPrivacyOptionsForm === 'function') { await a.showPrivacyOptionsForm(); return true; }
+    if (typeof a.requestConsentInfo === 'function' && typeof a.showConsentForm === 'function') {
+      const info = await a.requestConsentInfo();
+      if (info && info.isConsentFormAvailable) { await a.showConsentForm(); return true; }
+    }
+  } catch { /* sem formulário agora */ }
+  return false;
+}
+
 export async function initPlatform(): Promise<void> {
   if (adsLive() && !adsReady) {
     try {

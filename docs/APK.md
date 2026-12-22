@@ -29,8 +29,26 @@ No Android Studio: **Build > Generate Signed App Bundle / APK**. Para a Play Sto
 Antes de publicar, troque o `appId` em `capacitor.config.json` (`com.pescaarcade.app`) por um seu,
 por exemplo `br.com.seunome.pescaarcade`. Ele não pode mudar depois da primeira publicação.
 
-Ícone: use `public/icons/play-store-1024.png` na ficha da loja e, no Android Studio,
-**New > Image Asset** com `public/icons/maskable-512.png` para o ícone do app.
+Ícone: na ficha da loja use `docs/loja/play-store-512.png` (512x512, quadrado: a Play Store arredonda os cantos
+sozinha) e o gráfico de recursos `docs/loja/destaque-1024x500.jpg`. No Android Studio, **New > Image Asset** com
+`public/icons/maskable-512.png` para o ícone adaptativo do app. Todos saem de `npm run build && npm run icons`.
+Textos da ficha, capturas e classificação: `docs/loja.md`.
+
+### Versão a cada envio (versionCode / versionName)
+
+A Play Console recusa um AAB com `versionCode` igual ou menor que o último enviado. Antes de **cada** envio:
+
+1. Suba a versão em `package.json` (`"version"`) e em `src/game.js` (`APP_VERSION`, aparece em Ajustes). Os dois iguais.
+2. Em `android/app/build.gradle`, dentro de `defaultConfig`, ponha o mesmo `versionName` e um `versionCode` maior.
+   Esquema sugerido: `MAJOR*10000 + MINOR*100 + PATCH`.
+   ```gradle
+   versionCode 20000      // 2.0.0  (2.0.1 = 20001, 2.1.0 = 20100)
+   versionName "2.0.0"
+   ```
+3. `npm run android:sync` (roda o `npm run release:check` antes) e gere o AAB assinado.
+
+(O script que copia a versão do `package.json` para o gradle sozinho ficou para a v1.1, porque a pasta `android/`
+só existe depois do `android:init`.)
 
 ## 2. Anúncios recompensados (AdMob)
 
@@ -106,11 +124,16 @@ fechar o app no meio da compra e abrir de novo (o item chega uma vez); "Restaura
 
 ## 4. Exigências da Play Store
 
-- **Política de privacidade**: obrigatória para app com anúncios. Publique uma página e coloque o endereço
-  na ficha da loja e em `PRIVACY_URL` (em `src/game.js`), que faz o link aparecer em Ajustes.
-- **Classificação indicativa** e **Segurança dos dados**: preencha os formulários (o AdMob coleta ID de publicidade).
+- **Política de privacidade**: obrigatória para app com anúncios. O rascunho está em `docs/privacidade.html`: troque
+  os marcadores (`[EMAIL DO WAGNER]`, `[NOME DO RESPONSÁVEL]`, `[DATA DE PUBLICAÇÃO]`, público-alvo), publique a página
+  e coloque o endereço na ficha da loja e em `PRIVACY_URL` (em `src/game.js`). Com ele preenchido, Ajustes > Privacidade
+  mostra "Política de privacidade"; "Revisar anúncios" (formulário do UMP) aparece sozinho quando os anúncios reais
+  estão ligados; "Apagar meu progresso" (duas confirmações) já aparece sempre.
+- **Classificação indicativa** e **Segurança dos dados**: respostas prontas em `docs/loja.md` (seção 3) e
+  `docs/data-safety.md` (o AdMob coleta ID de publicidade, IP/local aproximado e interações com anúncios).
 - **Público-alvo**: se marcar crianças, as regras de anúncios ficam bem mais rígidas. O mais simples é 13+.
-- **Consentimento (LGPD/GDPR)**: o código do UMP já está pronto (seção 2, passo 4); crie a mensagem no painel do AdMob.
+- **Consentimento (LGPD/GDPR)**: o código do UMP já está feito e roda antes de `initialize` (seção 2, passo 4);
+  falta só criar a mensagem no painel do AdMob e testar no aparelho.
 
 ## 5. Botão Voltar do Android
 

@@ -140,3 +140,4 @@ button:focus-visible{outline:3px solid #ffa000;outline-offset:2px}
 .two .btn{padding:5px 10px;min-height:36px;font-size:13px}
 .row.off{opacity:.72}
 .rw{color:#e08a00;font:400 15px "Lilita One",Fredoka,sans-serif;flex:none}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}

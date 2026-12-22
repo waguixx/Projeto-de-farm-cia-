@@ -2,10 +2,11 @@ import {loadState,saveState,clockRolledBack} from './save';
 import {Water} from './water';
 import {AUDIO} from './audio';
 import {drawCard,shareCanvas} from './share';
-import {initPlatform,adsLive,iapLive,showRewarded,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,LIVE,IAP} from './platform';
+import {initPlatform,adsLive,iapLive,showRewarded,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,adPrivacy,LIVE,IAP} from './platform';
 const $=id=>document.getElementById(id);
+const SPLASH=$('splash');
 const app=$('app'),cv=$('c'),ctx=cv.getContext('2d');
-const APP_VERSION='2.0.0',PRIVACY_URL='';
+const APP_VERSION='2.0.0',PRIVACY_URL=''; // PRIVACY_URL: endereço publicado de docs/privacidade.html (Lote 9; depende do Wagner)
 let installEvt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;});
 const canInstall=()=>!!installEvt;
 function doInstall(){if(!installEvt)return;try{installEvt.prompt();}catch(err){}installEvt=null;}
@@ -571,7 +572,7 @@ function squidBody(c,def,gold,sil){
   c.save();c.globalAlpha=.8;path();c.strokeStyle=dark;c.lineWidth=1.6;c.stroke();c.restore();
   if(!sil){glow(c,w*.2,-hh*.5,0,Math.max(4,hh*.4),'rgba(255,255,255,.6)');eye3d(c,-w*.12,-hh*.08,Math.max(4,hh*.36),false,'#7a1010');}
 }
-const SPR={},RES=3;
+const SPR={};let RES=3; // RES: resolução dos sprites de peixe (tools/icons.mjs sobe para desenhar nítido em tamanho grande)
 function sprite(def,gold,sil){
   const k=def.id+(gold?'g':'')+(sil?'s':'');if(SPR[k])return SPR[k];
   const w=def.w,hh=hhOf(def),x0=-.62*w-6,x1=1.12*w+6,y0=-2.15*hh-8,y1=1.65*hh+8;
@@ -874,7 +875,7 @@ function buildCard(kind){const sc=SCENES[S.scene];let def,title,big,bigLabel,tex
     stats:[[S.best.depth+' m','mais fundo'],['x'+S.best.combo,'maior combo'],[fmt(S.best.fish),'peixes'],[String(S.best.legend),'chefões']],
     hero:c=>{const k=Math.min(500/(def.w*1.5),250/(def.h*1.1));c.translate(def.feat.includes('horn')||def.feat.includes('bill')?-def.w*k*.2:0,0);c.scale(k,k);drawFish(c,def,false,.4,false);}});
   return{cvs,text:text+(GAME_URL?'\n'+GAME_URL:'')};}
-function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'pesca-arcade-'+kind+'.png').then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
+function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'pesca-arcade-'+kind+'.png',GAME_URL).then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
   S.stats.shares++;checkAch();save();if(r==='saved')banner('<b>Imagem salva!</b>O texto foi copiado: é só colar no WhatsApp junto com a imagem.',4200);});}
 let VIG=null,VIGH=0,LIMG=null,DARKG=null,BOBG=null,DUELG=null;
 function vignette(){if(VIG&&VIGH===H)return VIG;VIGH=H;VIG=document.createElement('canvas');VIG.width=W;VIG.height=Math.ceil(H);const v=VIG.getContext('2d');const g=v.createRadialGradient(W/2,H*.45,H*.3,W/2,H*.45,H*.85);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,8,20,.38)');v.fillStyle=g;v.fillRect(0,0,W,H);return VIG;}
@@ -958,7 +959,8 @@ function draw(){
         c.fillStyle='rgba(255,255,255,.25)';rr(c,sx-40,H*.55+58,80,7,3.5);c.fill();c.fillStyle='#fff';rr(c,sx-40,H*.55+58,80*Math.max(0,d.st/1.05),7,3.5);c.fill();}}
     else hand(c,W/2+70,hyS+120-Math.abs(Math.sin(G.rt*12))*14,1.6);}
   c.textAlign='center';
-  if(!cast){
+  if(!cast&&SPLASH.style.display!=='none'){/* splash na frente: sem dica do tutorial por trás (Lote 9) */}
+  else if(!cast){
     c.globalAlpha=.7+Math.sin(G.rt*4)*.3;txt(c,G.mode==='daily'?'PESCA DO DIA: TOQUE!':'TOQUE PARA PESCAR',W/2,sy+112,26,G.mode==='daily'?'#ffd23f':'#fff','#0b3a4a');c.globalAlpha=1;
     const pr=(G.rt%1.1)/1.1;c.strokeStyle='rgba(255,255,255,'+(1-pr)+')';c.lineWidth=3;c.beginPath();c.arc(W/2,sy+152,8+pr*22,0,7);c.stroke();hand(c,W/2+6,sy+174-Math.abs(Math.sin(G.rt*5.7))*8,1.4);
     {const E=evt();if(E.id){c.fillStyle='rgba(4,26,40,.55)';rr(c,W/2-150,64,300,weekend()?38:22,11);c.fill();txt(c,(E.n+' · '+E.d).toUpperCase(),W/2,79,10.5,'#ffd23f','#0b3a4a');}if(weekend())txt(c,'FIM DE SEMANA: 2x DOURADOS',W/2,E.id?95:79,10.5,'#fff','#0b3a4a');
@@ -1066,7 +1068,11 @@ function render(){
       +'<div class="row"><div class="inf"><b>Restaurar progresso</b><div class="d">Cole um código gerado antes. Substitui o progresso atual.</div></div><button class="btn gray" data-act="import">Colar</button></div><div id="cfgout"></div>'
       +(iapLive()?'<div class="row"><div class="inf"><b>Restaurar compras</b><div class="d">Recupera Sem anúncios, Peixes em dobro e a Oferta inicial.</div></div><button class="btn" data-act="restore">Restaurar</button></div>':'')
       +(canInstall()?'<div class="row gold"><div class="inf"><b>Instalar o jogo</b><div class="d">Vira um aplicativo na tela inicial e funciona sem internet.</div></div><button class="btn g" data-act="install">Instalar</button></div>':'')
-      +'<div class="note">Pesca Arcade v'+APP_VERSION+' · O progresso fica salvo neste aparelho.'+(PRIVACY_URL?' · <a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Privacidade</a>':'')+'</div>';}
+      +'<h3>Privacidade</h3>'
+      +(PRIVACY_URL?'<div class="row"><div class="inf"><b>Política de privacidade</b><div class="d">O que o jogo guarda e o que os anúncios usam.</div></div><a class="btn" href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Abrir</a></div>':'')
+      +(adsLive()?'<div class="row"><div class="inf"><b>Revisar anúncios</b><div class="d">Mude a sua escolha sobre anúncios personalizados.</div></div><button class="btn" data-act="adpriv">Revisar</button></div>':'')
+      +'<div class="row"><div class="inf"><b>Apagar meu progresso</b><div class="d">Apaga moedas, mares, álbum e recordes deste aparelho. Não dá para desfazer.</div></div><button class="btn gray" data-act="wipe">Apagar</button></div><div id="wipeout"></div>'
+      +'<div class="note">Pesca Arcade v'+APP_VERSION+' · O progresso fica salvo só neste aparelho.</div>';}
   else if(panel==='legend'){T.textContent='Chefão capturado!';const f=FISH[legCard.id];
     b.innerHTML='<canvas id="legcv" width="640" height="440" style="width:100%;border-radius:18px;display:block"></canvas><div class="stat" style="margin-top:10px"><div><b>'+f.name+'</b>peixe lendário</div><div><b>+'+fmt(legCard.val)+'</b>moedas</div></div>'
       +'<button class="btn g big" data-act="sharelimg">Compartilhar a captura</button><div id="shareout"></div>';
@@ -1140,6 +1146,11 @@ $('mbody').addEventListener('click',e=>{
     try{localStorage.setItem('pesca-arcade-v1',JSON.stringify(j));localStorage.removeItem('pesca-arcade-v1-bak');}catch(err){}noSave=true;location.reload();return;}
   else if(a==='restore'){restore().then(ids=>{ids.forEach(ownPerm);updateHud();save();banner(ids.length?'<b>Compras restauradas!</b>':'Nenhuma compra para restaurar.',3000);});return;}
   else if(a==='install'){doInstall();closePanel();return;}
+  else if(a==='adpriv'){adPrivacy().then(ok=>{if(!ok)banner('<b>Opções de anúncios indisponíveis</b>Tente de novo com internet.',3000);});return;}
+  else if(a==='wipe'){$('wipeout').innerHTML='<div class="warn"><b>Tem certeza?</b> Todo o progresso deste aparelho será apagado, inclusive moedas e itens comprados.'+(iapLive()?' Sem anúncios, Peixes em dobro e a Oferta inicial voltam em Restaurar compras.':'')+'</div><button class="btn p big" data-act="wipe2">Sim, quero apagar</button><button class="btn gray big" data-act="wipeno">Cancelar</button>';return;}
+  else if(a==='wipe2'){$('wipeout').innerHTML='<div class="warn"><b>Última confirmação.</b> Depois disso o jogo recomeça do zero, sem volta.</div><button class="btn p big" data-act="wipeok">Apagar tudo agora</button><button class="btn gray big" data-act="wipeno">Cancelar</button>';return;}
+  else if(a==='wipeno'){$('wipeout').innerHTML='';return;}
+  else if(a==='wipeok'){noSave=true;try{localStorage.removeItem('pesca-arcade-v1');localStorage.removeItem('pesca-arcade-v1-bak');}catch(err){}location.reload();return;}
   else if(a==='chest'){if(chestReady()){const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú grátis aberto!');coinFly(12);jingle([660,880,1100]);}}
   else if(a==='chestad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú aberto!');coinFly(12);jingle([660,880,1100]);});return;}
   else if(a==='daily'){if(dailyReady()){const n=dailyN(),v=dailyAmt(n);S.streak={day:dkey(),n};S.coins+=v;if(n===7)ITEMS.forEach(it=>S.items[it.k]++);banner('<b>+'+fmt(v)+' moedas</b>Bônus do dia '+n+'!');coinFly(12);jingle([523,659,784,1047]);}}
@@ -1233,5 +1244,5 @@ onBack(()=>{if(adOn)return;if(resOn){closeResult();return;}if(panel){closePanel(
 resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
-window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawFish,get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
+window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
   get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;}};

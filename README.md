@@ -21,14 +21,14 @@ Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`p
 | `npm run shots` | prints em 390x780 de cada mar, menu e situação + erros de console + desempenho |
 | `npm run sim` | robô jogador que mede o ritmo da economia |
 | `npm run perf` | gradientes e KB alocados por quadro no Abismo com 6 barcos (reprova acima de 30 gradientes ou 40 KB); ms de script com CPU 1x e 4x só como relatório |
-| `npm run icons` | gera os ícones de novo |
+| `npm run icons` | gera de novo os ícones do PWA, a `public/og-image.jpg` (prévia do link) e as imagens da loja em `docs/loja/` (rode `npm run build` antes e depois) |
 | `npm run release:check` | trava de release: falha se `LIVE`, `ADMOB.testing`, ID de teste do AdMob, `PRIVACY_URL` ou `appId` ainda forem de teste (`--allow-test` só avisa) |
 
 Os scripts de teste usam Playwright (`npm i -D playwright && npx playwright install chromium`, se ainda não tiver).
 
 ## Publicar de graça
 
-O conteúdo de `dist/` é tudo o que precisa ir para o ar: `index.html`, `manifest.webmanifest`, `sw.js` e `icons/`.
+O conteúdo de `dist/` é tudo o que precisa ir para o ar: `index.html`, `manifest.webmanifest`, `sw.js`, `og-image.jpg` e `icons/`.
 
 ### Netlify (mais simples)
 
@@ -52,7 +52,13 @@ escolha **Deploy from a branch**.
 
 ### Depois de publicar
 
-- Coloque o endereço do jogo em `GAME_URL` (em `src/game.js`): ele passa a aparecer nas imagens e textos compartilhados.
+- Coloque o endereço do jogo em `GAME_URL` (em `src/game.js`): ele passa a aparecer nas imagens e textos compartilhados
+  e vai como link no compartilhamento do celular.
+- No `index.html`, troque o comentário `og:image/og:url` pelas metatags com o endereço absoluto
+  (`https://SEU-ENDERECO/og-image.jpg`), para o link ter prévia com imagem no WhatsApp.
+- Política de privacidade: preencha os marcadores de `docs/privacidade.html`, copie para `public/privacidade.html`
+  (vai junto no `dist/`) e coloque o endereço em `PRIVACY_URL` (em `src/game.js`).
+- Ficha da loja, textos de divulgação e a lista do que falta: `docs/loja.md`.
 - Abra o endereço no Chrome do celular: aparece **Instalar app** no menu, e também em **Ajustes** dentro do jogo.
 - O PWA só instala em `https`. Netlify e GitHub Pages já são `https`.
 
