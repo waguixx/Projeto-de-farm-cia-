@@ -12,8 +12,10 @@
     "test": "node tools/test-save.mjs && node tools/test-pwa.mjs",
     "perf": "node tools/perf.mjs",
     "icons": "node tools/icons.mjs",
-    "android:init": "npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob cordova-plugin-purchase && npx cap add android",
-    "android:sync": "npm run build && npx cap sync android",
+    "release:check": "node tools/release-check.mjs",
+    "android:init": "npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor-community/admob cordova-plugin-purchase && npx cap add android",
+    "android:sync": "npm run release:check && npm run build && npx cap sync android",
+    "android:sync:teste": "node tools/release-check.mjs --allow-test && npm run build && npx cap sync android",
     "android:open": "npx cap open android"
   },
   "devDependencies": {

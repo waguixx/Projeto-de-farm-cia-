@@ -2,7 +2,7 @@ import {loadState,saveState,clockRolledBack} from './save';
 import {Water} from './water';
 import {AUDIO} from './audio';
 import {drawCard,shareCanvas} from './share';
-import {initPlatform,adsLive,iapLive,showRewarded,purchase,restore} from './platform';
+import {initPlatform,adsLive,iapLive,showRewarded,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,LIVE,IAP} from './platform';
 const $=id=>document.getElementById(id);
 const app=$('app'),cv=$('c'),ctx=cv.getContext('2d');
 const APP_VERSION='2.0.0',PRIVACY_URL='';
@@ -121,7 +121,7 @@ const UP0={rod:0,sink:0,reel:0,hook:0,line:0,boat:0,motor:0};
 let S={coins:0,scene:0,unlocked:[true,false,false,false],up:Object.assign({},UP0),album:{},casts:0,missions:null,last:Date.now(),mute:false,
   best:{cast:0,depth:0,fish:0,combo:0,legend:0},x2:false,chestAt:0,streak:{day:'',n:0},skin:0,skins:[true,false,false,false,false,false],
   tut:false,tut2:false,starter:false,starterSeen:false,coinDot:false,piggy:0,rank:0,pearls:0,earned:0,lastDbl:-9,noads:false,pass:null,daily:null,
-  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0};
+  maxT:0,items:{isca:0,ima:0,escudo:0},ach:{},stats:{gold:0,junk:0,shocks:0,stolen:0,bosses:0,bossFail:0,full:0,clean:0,ads:0,shares:0,sec:0,spent:0,cuts:0},cfg:{music:true,sfx:true,vib:true,lowfx:false},week:null,prestiges:0,adbag:{d:'',n:0},rbSeen:0,txDone:[]};
 let loadStatus='novo';
 function load(){const r=loadState(S,{scenes:SCENES.length,skins:SKINS.length,upMax:Object.fromEntries(UPS.map(u=>[u.k,u.max])),fishIds:Object.keys(FISH),missionTypes:['fish','depth','total','gold','full','combo']});
   S=r.state;loadStatus=r.status;if(S.rank<0)S.rank=rankOf(S.best.fish);}
@@ -1021,7 +1021,7 @@ function render(){
   else if(panel==='missions'){T.textContent='Missões';ensureMissions();ensurePass();const p=S.pass,mo=MESES[new Date().getMonth()];
     b.innerHTML='<h3>Missões de hoje</h3>'+S.missions.list.map(m=>'<div class="row">'+icon(m.done?'check':'target')+'<div class="inf"><b>'+mText(m)+'</b><div class="d">'+m.p+' / '+m.n+' · prêmio '+fmt(m.r)+' moedas</div><div class="bar"><i style="width:'+Math.round(m.p/m.n*100)+'%"></i></div></div></div>').join('')
       +(()=>{ensureWeek();const E=evt(),w=S.week;return'<h3>Esta semana</h3>'+(E.id?'<div class="row gold">'+icon('star')+'<div class="inf"><b>'+E.n+'</b><div class="d">'+E.d+'. Muda toda segunda-feira.</div></div></div>':'')+'<div class="row">'+icon(w.got?'check':'chest')+'<div class="inf"><b>Meta da semana: '+WEEK_GOAL+' peixes</b><div class="d">'+Math.min(w.p,WEEK_GOAL)+' / '+WEEK_GOAL+' · prêmio '+fmt(weekAmt())+' moedas e 2 de cada item</div><div class="bar"><i style="width:'+Math.min(100,Math.round(w.p/WEEK_GOAL*100))+'%"></i></div></div></div>';})()
-      +'<h3>Passe de pesca · '+mo+'</h3><div class="row'+(p.prem?' gold':'')+'">'+icon('ticket')+'<div class="inf"><b>Nível '+p.got+' de 10</b><div class="d">'+(p.got<10?p.xp+' / '+passNeed(p.got+1)+' peixes para o próximo nível':'Passe completo!')+'</div><div class="bar"><i style="width:'+Math.min(100,Math.round(p.xp/passNeed(Math.min(10,p.got+1))*100))+'%"></i></div></div>'+(p.prem?'':'<button class="btn p" data-act="pack" data-id="pass">R$ 12,90</button>')+'</div>'
+      +'<h3>Passe de pesca · '+mo+'</h3><div class="row'+(p.prem?' gold':'')+'">'+icon('ticket')+'<div class="inf"><b>Nível '+p.got+' de 10</b><div class="d">'+(p.got<10?p.xp+' / '+passNeed(p.got+1)+' peixes para o próximo nível':'Passe completo!')+'</div><div class="bar"><i style="width:'+Math.min(100,Math.round(p.xp/passNeed(Math.min(10,p.got+1))*100))+'%"></i></div></div>'+(p.prem?'':'<button class="btn p" data-act="pack" data-id="pass">'+price('pass','R$ 12,90')+'</button>')+'</div>'
       +'<div class="tiers">'+[1,2,3,4,5,6,7,8,9,10].map(i=>'<div class="tier'+(i<=p.got?' ok':'')+'"><b>'+i+'</b>'+fmt(passFree(i))+'<div class="pr">'+(i<=p.pgot?'✓ ':'')+passPremTxt(i)+'</div></div>').join('')+'</div>'
       +'<div class="note">Cada peixe vale 1 ponto e cada lendário vale 10. A linha roxa é do passe premium (modo teste), que reinicia todo mês.</div>';}
   else if(panel==='scenes'){T.textContent='Mares';const pg=pearlGain();
@@ -1036,12 +1036,12 @@ function render(){
       +'<div class="warn">Você volta para o Rio com 0 moedas e sem melhorias. Mantém: álbum, visuais de barco, recordes, títulos, passe e pérolas.</div>'
       +'<button class="btn p big" data-act="prestok">Aposentar e ganhar pérolas</button><button class="btn gray big" data-act="scenes">Voltar</button>';}
   else if(panel==='coins'){T.textContent='Loja de moedas';const pg=S.piggy||0;
-    b.innerHTML=(iapLive()?'':'<div class="warn"><b>Modo teste:</b> as compras ainda não cobram dinheiro de verdade. O pagamento será ligado quando o jogo for publicado como app.</div>')
-      +(S.starter?'':'<div class="row gold">'+icon('flag')+'<div class="inf"><b>Oferta inicial</b><small>só uma vez</small><div class="d">Barco Pirata + '+fmt(starterAmt())+' moedas</div></div><button class="btn g" data-act="pack" data-id="starter">R$ 4,90</button></div>')
-      +PACKS.map(p=>'<div class="row">'+icon(p.ic)+'<div class="inf"><b>'+p.n+'</b><div class="d">+'+fmt(packAmt(p))+' moedas</div></div><button class="btn g" data-act="pack" data-id="'+p.id+'">'+p.price+'</button></div>').join('')
-      +'<div class="row">'+icon('noads')+'<div class="inf"><b>Sem anúncios</b><div class="d">Todas as recompensas de vídeo passam a ser grátis e na hora</div></div>'+(S.noads?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="noads">R$ 9,90</button>')+'</div>'
-      +'<div class="row">'+icon('x2')+'<div class="inf"><b>Peixes em dobro para sempre</b><div class="d">Dobra o valor de venda dos peixes</div></div>'+(S.x2?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="x2">R$ 19,90</button>')+'</div>'
-      +'<div class="row">'+icon('piggy')+'<div class="inf"><b>Cofrinho</b><div class="d">'+fmt(pg)+' de '+fmt(piggyCap())+' moedas guardadas. Junta 20% de cada pescaria.</div><div class="bar"><i style="width:'+Math.round(pg/piggyCap()*100)+'%"></i></div></div><button class="btn g" data-act="pack" data-id="piggy" '+(pg<1?'disabled':'')+'>R$ 9,90</button></div>'
+    b.innerHTML=(iapLive()?'':storeOff()?'<div class="warn"><b>Loja indisponível no momento.</b> Tente de novo mais tarde.</div>':'<div class="warn"><b>Modo teste:</b> as compras ainda não cobram dinheiro de verdade. O pagamento será ligado quando o jogo for publicado como app.</div>')
+      +(S.starter?'':'<div class="row gold">'+icon('flag')+'<div class="inf"><b>Oferta inicial</b><small>só uma vez</small><div class="d">Barco Pirata + '+fmt(starterAmt())+' moedas</div></div><button class="btn g" data-act="pack" data-id="starter">'+price('starter','R$ 4,90')+'</button></div>')
+      +PACKS.map(p=>'<div class="row">'+icon(p.ic)+'<div class="inf"><b>'+p.n+'</b><div class="d">+'+fmt(packAmt(p))+' moedas</div></div><button class="btn g" data-act="pack" data-id="'+p.id+'">'+price(p.id,p.price)+'</button></div>').join('')
+      +'<div class="row">'+icon('noads')+'<div class="inf"><b>Sem anúncios</b><div class="d">Todas as recompensas de vídeo passam a ser grátis e na hora</div></div>'+(S.noads?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="noads">'+price('noads','R$ 9,90')+'</button>')+'</div>'
+      +'<div class="row">'+icon('x2')+'<div class="inf"><b>Peixes em dobro para sempre</b><div class="d">Dobra o valor de venda dos peixes</div></div>'+(S.x2?'<button class="btn g" disabled>Ativo</button>':'<button class="btn g" data-act="pack" data-id="x2">'+price('x2','R$ 19,90')+'</button>')+'</div>'
+      +'<div class="row">'+icon('piggy')+'<div class="inf"><b>Cofrinho</b><div class="d">'+fmt(pg)+' de '+fmt(piggyCap())+' moedas guardadas. Junta 20% de cada pescaria.</div><div class="bar"><i style="width:'+Math.round(pg/piggyCap()*100)+'%"></i></div></div><button class="btn g" data-act="pack" data-id="piggy" '+(pg<1?'disabled':'')+'>'+price('piggy','R$ 9,90')+'</button></div>'
       +'<div class="note">A quantidade de moedas aparece antes da compra e cresce com o seu progresso.</div>';}
   else if(panel==='buy'){T.textContent='Confirmar compra';const p=pend;
     b.innerHTML='<div class="row">'+icon(p.ic)+'<div class="inf"><b>'+p.n+'</b><div class="d">'+p.desc+'</div></div><b style="color:#0b3a4a">'+p.price+'</b></div>'
@@ -1071,14 +1071,39 @@ function render(){
     b.innerHTML='<canvas id="legcv" width="640" height="440" style="width:100%;border-radius:18px;display:block"></canvas><div class="stat" style="margin-top:10px"><div><b>'+f.name+'</b>peixe lendário</div><div><b>+'+fmt(legCard.val)+'</b>moedas</div></div>'
       +'<button class="btn g big" data-act="sharelimg">Compartilhar a captura</button><div id="shareout"></div>';
     drawLegendCard($('legcv').getContext('2d'),f);}
+  if(storeOff())b.querySelectorAll('[data-act="pack"],[data-act="confirm"]').forEach(x=>{x.disabled=true;});
   b.scrollTop=st;
 }
-function grantPack(){const id=pend.id;
-    if(id==='x2'){S.x2=true;banner('<b>Peixes em dobro!</b>Ativado para sempre (teste).');}
+/* Lote 7: preço da loja (moeda e valor locais) quando a Google Play responder; senão, o texto padrão do jogo. */
+function price(id,d){return priceOf(id)??d;}
+/* No app nativo sem a loja ligada (LIVE.iap desligado ou plugin ausente) não existe compra de teste: só na PWA. */
+const storeOff=()=>isNative()&&!iapLive();
+function packInfo(id){
+  if(id==='x2')return{id,ic:'x2',n:'Peixes em dobro para sempre',desc:'Valor de venda dos peixes x2',price:price(id,'R$ 19,90')};
+  if(id==='noads')return{id,ic:'noads',n:'Sem anúncios',desc:'Recompensas de vídeo grátis e na hora',price:price(id,'R$ 9,90')};
+  if(id==='pass')return{id,ic:'ticket',n:'Passe premium do mês',desc:'Recompensas roxas do passe, incluindo 1 pérola e o Barco Neon',price:price(id,'R$ 12,90')};
+  if(id==='starter')return{id,ic:'flag',n:'Oferta inicial',desc:'Barco Pirata + '+fmt(starterAmt())+' moedas',price:price(id,'R$ 4,90'),amt:starterAmt()};
+  if(id==='piggy')return{id,ic:'piggy',n:'Cofrinho',desc:'+'+fmt(S.piggy)+' moedas guardadas',price:price(id,'R$ 9,90'),amt:Math.floor(S.piggy)};
+  const p=PACKS.find(x=>x.id===id);if(!p)return null;return{id,ic:p.ic,n:p.n,desc:'+'+fmt(packAmt(p))+' moedas',price:price(id,p.price),amt:packAmt(p)};}
+/* Entrega um item comprado. Os valores são calculados na hora da entrega (a compra pode chegar depois, até em outra sessão). */
+function grantPack(id){const pk=packInfo(id);if(!pk)return;const t=iapLive()?'':' (teste)';
+    if(id==='x2'){S.x2=true;banner('<b>Peixes em dobro!</b>Ativado para sempre'+t+'.');}
     else if(id==='noads'){S.noads=true;banner('<b>Sem anúncios!</b>Recompensas de vídeo agora são grátis.');}
     else if(id==='pass'){ensurePass();S.pass.prem=true;const m=checkPass();banner('<b>Passe premium ativo!</b>'+(m.length?m.join('<br>'):'Recompensas roxas liberadas a cada nível.'),3600);}
-    else{S.coins+=pend.amt;if(id==='starter'){S.starter=true;S.skins[3]=true;S.skin=3;}if(id==='piggy')S.piggy=0;banner('<b>+'+fmt(pend.amt)+' moedas</b>'+(iapLive()?'Compra concluída':'Compra de teste concluída'));coinFly(14);}
-    jingle([660,880,1100,1320],70);closePanel();}
+    else if(id==='starter'&&S.starter){S.skins[3]=true;} // permanente já entregue: nunca paga as moedas de novo
+    else{S.coins+=pk.amt;if(id==='starter'){S.starter=true;S.skins[3]=true;S.skin=3;}if(id==='piggy')S.piggy=0;banner('<b>+'+fmt(pk.amt)+' moedas</b>'+(iapLive()?'Compra concluída':'Compra de teste concluída'));coinFly(14);}
+    jingle([660,880,1100,1320],70);if(panel==='buy')closePanel();}
+/* Lote 7: entrega central das compras da Google Play, chamada pelo platform.ts no `verified` (antes do finish),
+   inclusive para compra aprovada depois do tempo de espera e para recibos pendentes ao abrir o app.
+   Idempotente: cada transactionId entra em S.txDone (50 últimos) e é gravado na hora. */
+function deliverPurchase(id,txId){
+  if(!Array.isArray(S.txDone))S.txDone=[];
+  if(txId&&S.txDone.includes(txId))return;
+  if(txId){S.txDone.push(txId);if(S.txDone.length>50)S.txDone=S.txDone.slice(-50);}
+  grantPack(id);checkAch();updateHud();save();if(panel)render();}
+setDeliver(deliverPurchase);
+/* Itens permanentes recuperados por "Restaurar compras": só liga o item (as moedas da Oferta inicial já foram entregues na compra). */
+function ownPerm(id){if(id==='noads')S.noads=true;else if(id==='x2')S.x2=true;else if(id==='starter'){S.starter=true;S.skins[3]=true;}}
 $('mbody').addEventListener('click',e=>{
   const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;
   if(a==='buy'){const u=UPS.find(x=>x.k===t.dataset.k),c=cost(u);if(S.coins>=c&&S.up[u.k]<u.max){const t0=boatTier();S.coins-=c;S.stats.spent+=c;S.up[u.k]++;snd('buy');if(G.phase==='idle'&&G.mode!=='daily')genEnts();if(boatTier()>t0)banner('<b>Seu barco evoluiu!</b>Continue melhorando para a próxima forma.');}}
@@ -1089,15 +1114,14 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='scenes'){panel='scenes';}
   else if(a==='prestok'){doPrestige();updateHud();save();return;}
   else if(a==='pack'){const id=t.dataset.id;
-    if(id==='x2')pend={id,ic:'x2',n:'Peixes em dobro para sempre',desc:'Valor de venda dos peixes x2',price:'R$ 19,90'};
-    else if(id==='noads')pend={id,ic:'noads',n:'Sem anúncios',desc:'Recompensas de vídeo grátis e na hora',price:'R$ 9,90'};
-    else if(id==='pass')pend={id,ic:'ticket',n:'Passe premium do mês',desc:'Recompensas roxas do passe, incluindo 1 pérola e o Barco Neon',price:'R$ 12,90'};
-    else if(id==='starter')pend={id,ic:'flag',n:'Oferta inicial',desc:'Barco Pirata + '+fmt(starterAmt())+' moedas',price:'R$ 4,90',amt:starterAmt()};
-    else if(id==='piggy')pend={id,ic:'piggy',n:'Cofrinho',desc:'+'+fmt(S.piggy)+' moedas guardadas',price:'R$ 9,90',amt:Math.floor(S.piggy)};
-    else{const p=PACKS.find(x=>x.id===id);pend={id,ic:p.ic,n:p.n,desc:'+'+fmt(packAmt(p))+' moedas',price:p.price,amt:packAmt(p)};}
-    if(iapLive()){closePanel();purchase(id).then(ok=>{if(ok){grantPack();updateHud();save();}else banner('<b>Compra não concluída</b>Nada foi cobrado.',3000);});return;}panel='buy';}
+    if(storeOff()){banner('<b>Loja indisponível no momento</b>Tente de novo mais tarde.',3000);return;}
+    pend=packInfo(id);if(!pend)return;
+    if(iapLive()){closePanel();purchase(id).then(r=>{
+      if(r==='pendente')banner('<b>Compra pendente</b>Se o pagamento for aprovado, o item chega sozinho.',4200);
+      else if(r==='falhou')banner('<b>Compra não concluída</b>Tente de novo quando quiser.',3000);});return;}
+    panel='buy';}
   else if(a==='back'){panel=pend&&pend.id==='pass'?'missions':'coins';}
-  else if(a==='confirm'){grantPack();}
+  else if(a==='confirm'){if(storeOff()||!pend)return;grantPack(pend.id);}
   else if(a==='arm'){const k=t.dataset.k;if(S.items[k]>0){G.arm[k]=!G.arm[k];snd('ui');if(k==='isca'&&G.phase==='idle'&&G.mode!=='daily')genEnts();}}
   else if(a==='buyitem'){const it=ITEMS.find(x=>x.k===t.dataset.k),c=itemCost(it);if(S.coins>=c){S.coins-=c;S.stats.spent+=c;S.items[it.k]++;snd('buy');}}
   else if(a==='itemad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const it=ITEMS[Math.floor(Math.random()*ITEMS.length)];S.items[it.k]++;banner('<b>+1 '+it.n+'</b>Ative na Loja antes de pescar.',3200);snd('gold');});return;}
@@ -1111,8 +1135,10 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='import'){$('cfgout').innerHTML='<textarea rows="5" id="cfgtxt" placeholder="Cole o código aqui"></textarea><button class="btn p big" data-act="importok">Restaurar este progresso</button>';return;}
   else if(a==='importok'){let j=null;try{j=JSON.parse(decodeURIComponent(escape(atob($('cfgtxt').value.trim()))));}catch(err){}
     if(!j||typeof j!=='object'||typeof j.coins!=='number'||!j.up){banner('<b>Código inválido</b>Confira se copiou o código inteiro.',3200);return;}
+    // JUR-7: compras pagas são deste aparelho/conta, não do código colado (vale nos dois sentidos)
+    j.noads=S.noads;j.x2=S.x2;j.starter=S.starter;j.txDone=S.txDone;
     try{localStorage.setItem('pesca-arcade-v1',JSON.stringify(j));localStorage.removeItem('pesca-arcade-v1-bak');}catch(err){}noSave=true;location.reload();return;}
-  else if(a==='restore'){restore().then(ids=>{if(ids.includes('noads'))S.noads=true;if(ids.includes('x2'))S.x2=true;if(ids.includes('starter')){S.starter=true;S.skins[3]=true;}updateHud();save();banner(ids.length?'<b>Compras restauradas!</b>':'Nenhuma compra para restaurar.',3000);});return;}
+  else if(a==='restore'){restore().then(ids=>{ids.forEach(ownPerm);updateHud();save();banner(ids.length?'<b>Compras restauradas!</b>':'Nenhuma compra para restaurar.',3000);});return;}
   else if(a==='install'){doInstall();closePanel();return;}
   else if(a==='chest'){if(chestReady()){const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú grátis aberto!');coinFly(12);jingle([660,880,1100]);}}
   else if(a==='chestad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú aberto!');coinFly(12);jingle([660,880,1100]);});return;}
@@ -1201,8 +1227,11 @@ try{if(typeof BroadcastChannel!=='undefined'){tabBc=new BroadcastChannel('pesca-
 $('tabs').addEventListener('click',()=>location.reload());
 if(loadStatus==='recuperado')setTimeout(()=>banner('<b>Progresso recuperado</b>O save estava danificado e usamos a cópia de segurança.',4500),900);
 else if(loadStatus==='reiniciado')setTimeout(()=>banner('<b>Save danificado</b>Não foi possível recuperar o progresso anterior.',4500),900);
+/* Lote 7: botão Voltar do Android (@capacitor/app; sem efeito na PWA). Fecha o resultado, depois o painel,
+   depois pausa a pescaria; parado no barco e sem nada aberto, fecha o app. */
+onBack(()=>{if(adOn)return;if(resOn){closeResult();return;}if(panel){closePanel();return;}if(G.phase!=='idle'){if(!paused)setPaused(true);return;}exitApp();});
 resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
 window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawFish,get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},get adOn(){return adOn;},W,PPM,get H(){return H;}};
+  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;}};

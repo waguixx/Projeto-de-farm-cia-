@@ -20,7 +20,7 @@ export async function serve(dir = 'dist', port = 0) {
   await new Promise(r => srv.listen(port, '127.0.0.1', r));
   return { url: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() };
 }
-export async function open(url, { width = 390, height = 780, dsf = 2, storage = null, sw = false } = {}) {
+export async function open(url, { width = 390, height = 780, dsf = 2, storage = null, sw = false, init = null } = {}) {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dsf, hasTouch: true, isMobile: true, serviceWorkers: sw ? 'allow' : 'block', locale: 'pt-BR' });
   const page = await ctx.newPage();
@@ -28,6 +28,7 @@ export async function open(url, { width = 390, height = 780, dsf = 2, storage = 
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   if (storage !== null) await page.addInitScript(s => { try { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); if (s) localStorage.setItem('pesca-arcade-v1', s); } } catch {} }, typeof storage === 'string' ? storage : JSON.stringify(storage));
+  if (init) await page.addInitScript(init[0], init[1]); // stubs nativos (Capacitor, loja) antes do jogo carregar
   await page.goto(url);
   await page.waitForFunction(() => !!window.__pesca);
   await page.evaluate(() => document.fonts.ready);

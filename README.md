@@ -22,6 +22,7 @@ Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`p
 | `npm run sim` | robô jogador que mede o ritmo da economia |
 | `npm run perf` | gradientes e KB alocados por quadro no Abismo com 6 barcos (reprova acima de 30 gradientes ou 40 KB); ms de script com CPU 1x e 4x só como relatório |
 | `npm run icons` | gera os ícones de novo |
+| `npm run release:check` | trava de release: falha se `LIVE`, `ADMOB.testing`, ID de teste do AdMob, `PRIVACY_URL` ou `appId` ainda forem de teste (`--allow-test` só avisa) |
 
 Os scripts de teste usam Playwright (`npm i -D playwright && npx playwright install chromium`, se ainda não tiver).
 
@@ -58,6 +59,9 @@ escolha **Deploy from a branch**.
 ## APK, anúncios e compras
 
 Veja `docs/APK.md`. Anúncios e compras estão em **modo teste** até você configurar as contas.
+O código de entrega das compras (idempotente, inclusive compra aprovada depois da espera), preços da loja,
+consentimento UMP, botão Voltar e a trava `npm run release:check` já estão prontos; o que falta ligar está
+na lista da seção 6 do `docs/APK.md`.
 
 ## Estrutura
 
@@ -69,7 +73,7 @@ src/save.ts            save validado, cópia de segurança, relógio
 src/water.ts           água em shader WebGL
 src/audio.ts           música por mar e efeitos (Web Audio)
 src/share.ts           imagem de recorde e compartilhamento
-src/platform.ts        AdMob e Play Billing (modo teste por padrão)
+src/platform.ts        AdMob (com UMP), Play Billing e botão Voltar (modo teste por padrão)
 public/                manifest, service worker, ícones
 tools/                 prints, robô de economia, testes
 shots/                 prints finais

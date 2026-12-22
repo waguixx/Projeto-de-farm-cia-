@@ -14,10 +14,14 @@ Precisa de Node 20+, Android Studio e JDK 17 no seu computador.
 ```bash
 cd Projeto-de-farm-cia-   # a pasta do repositório
 npm install
-npm run android:init     # instala o Capacitor e os plugins e cria a pasta android/
-npm run android:sync     # build do jogo + copia para o projeto Android
+npm run android:init     # instala o Capacitor, os plugins (AdMob, compras, @capacitor/app) e cria a pasta android/
+npm run android:sync     # trava de release + build do jogo + copia para o projeto Android
 npm run android:open     # abre no Android Studio
 ```
+
+`npm run android:sync` começa pelo `npm run release:check` e **para** se algo ainda estiver em modo teste
+(veja a seção 6). Para um build interno de teste no seu celular, use `npm run android:sync:teste`
+(mesma coisa, mas a trava só avisa).
 
 No Android Studio: **Build > Generate Signed App Bundle / APK**. Para a Play Store, gere um
 **AAB** assinado. Guarde bem o arquivo da chave (keystore) e a senha: sem eles não dá para atualizar o app.
@@ -36,10 +40,18 @@ por exemplo `br.com.seunome.pescaarcade`. Ele não pode mudar depois da primeira
    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-XXXXXXXX~YYYYYYYY"/>
    ```
 3. Em `src/platform.ts`:
-   - `ADMOB.rewardedId`: o ID do seu bloco premiado;
+   - `ADMOB.rewardedId`: o ID do seu bloco premiado (hoje é o ID de teste do Google, `ca-app-pub-3940256099942544/...`);
    - `LIVE.ads = true`;
    - deixe `ADMOB.testing = true` enquanto testa e mude para `false` só na versão que vai para a loja.
-4. `npm run android:sync` e teste no celular: baú, dobrar a pescaria, salvar a linha e item grátis.
+   - `ADMOB.maxAdContentRating` está em `'General'` (classificação G, a mais conservadora), com
+     `tagForUnderAgeOfConsent` e `tagForChildDirectedTreatment` em `false`. São **provisórios**: confirme
+     depois de decidir o público-alvo na Play Console (seção 4).
+4. **Consentimento (UMP/LGPD/GDPR):** o código já chama `requestConsentInfo()` e, se o Google disser que é
+   preciso, `showConsentForm()`, **antes** de `initialize` e de carregar o primeiro vídeo (`initPlatform` em
+   `src/platform.ts`). Falta só criar a mensagem no painel do AdMob: **Privacidade e mensagens > GDPR**
+   (e a de estados dos EUA, se quiser), ligada ao app. Sem a mensagem criada, o formulário não aparece.
+5. `npm run android:sync:teste` e teste no celular: tela de consentimento (use uma VPN/aparelho na Europa
+   ou um ID de dispositivo de teste do UMP), baú, dobrar a pescaria, salvar a linha e item grátis.
 
 Enquanto `LIVE.ads` for `false` (ou na versão web), o jogo mostra o anúncio de teste de 3 segundos.
 
@@ -66,12 +78,31 @@ Enquanto `LIVE.ads` for `false` (ou na versão web), o jogo mostra o anúncio de
 Com `LIVE.iap = true`, o botão de preço abre a compra da Google Play; os itens permanentes voltam
 em **Ajustes > Restaurar compras**. O aviso "Modo teste" some sozinho.
 
-### Dois pontos de atenção antes de cobrar de verdade
+### Como a entrega funciona (já pronto no código)
 
-- **Preços na tela**: os valores em reais ainda são os textos fixos do jogo. A função `priceOf()` já
-  busca o preço real da loja, mas ainda não está ligada aos botões. Ligue antes de vender em outros países.
-- **Validação de compra**: hoje a compra é confirmada só no aparelho. Para um jogo offline pequeno isso
-  é aceitável, mas pode ser burlado em aparelho com root. Se a receita crescer, valide o recibo em um servidor.
+- A entrega acontece em `src/platform.ts`, no `verified` do recibo e **antes** do `finish()`, pela função
+  que o jogo registra com `setDeliver` (`deliverPurchase` em `src/game.js`). Não depende da tela de compra
+  estar aberta: vale para compra aprovada depois da espera, para PIX/boleto aprovados mais tarde e para os
+  recibos aprovados que ficaram sem finalizar (o app procura esses recibos ao abrir, logo depois de `initialize`).
+- **Nunca entrega duas vezes:** cada `transactionId` entregue vai para `S.txDone` no save (as 50 últimas).
+  A Oferta inicial, que é permanente, também não paga as moedas de novo se já estiver ativa.
+- A tela espera a loja por até 120 s (`IAP.timeoutMs`). Passou disso, o jogo avisa **"Compra pendente: se o
+  pagamento for aprovado, o item chega sozinho"**. Cancelada ou com erro: **"Compra não concluída"**.
+- Os preços dos botões vêm da loja (`priceOf`, na moeda e no valor do país); sem resposta da loja,
+  aparecem os valores padrão do jogo.
+- No app nativo sem a loja ligada (`LIVE.iap` falso ou plugin ausente), a loja mostra
+  "Loja indisponível no momento" e não existe compra de teste. A compra de teste só existe na PWA.
+- "Restaurar compras" liga de novo Sem anúncios, Peixes em dobro e a Oferta inicial (sem repetir as moedas).
+  O Passe premium é consumível e não é restaurável (o texto da compra precisa dizer isso, Lote 6).
+- **Validação de compra**: hoje a compra é confirmada só no aparelho (`tx.verify()` sem servidor). Para um
+  jogo offline pequeno isso é aceitável, mas pode ser burlado em aparelho com root. Se a receita crescer,
+  configure `store.validator` com um servidor de validação.
+
+### O que testar no aparelho (com testador de licença)
+
+Compra aprovada na hora; compra com "cartão de teste, recusa"; compra pendente (o teste da Play tem
+"aprova depois"/"recusa depois"): o jogo diz "Compra pendente" e o item chega sozinho quando aprovar;
+fechar o app no meio da compra e abrir de novo (o item chega uma vez); "Restaurar compras" num aparelho limpo.
 
 ## 4. Exigências da Play Store
 
@@ -79,5 +110,28 @@ em **Ajustes > Restaurar compras**. O aviso "Modo teste" some sozinho.
   na ficha da loja e em `PRIVACY_URL` (em `src/game.js`), que faz o link aparecer em Ajustes.
 - **Classificação indicativa** e **Segurança dos dados**: preencha os formulários (o AdMob coleta ID de publicidade).
 - **Público-alvo**: se marcar crianças, as regras de anúncios ficam bem mais rígidas. O mais simples é 13+.
-- **Consentimento (LGPD/GDPR)**: o AdMob oferece a tela de consentimento (UMP); ative no painel do AdMob.
+- **Consentimento (LGPD/GDPR)**: o código do UMP já está pronto (seção 2, passo 4); crie a mensagem no painel do AdMob.
+
+## 5. Botão Voltar do Android
+
+O `@capacitor/app` entra no `npm run android:init`. Em `src/platform.ts`, `onBack()` registra o botão;
+o jogo fecha o resultado, depois o painel aberto, depois pausa a pescaria e, parado no barco sem nada
+aberto, fecha o app. Na PWA não muda nada.
+
+## 6. Ligar o LIVE (lista exata) e a trava de release
+
+`npm run release:check` (chamado no início do `npm run android:sync`) **recusa o build** enquanto houver:
+
+| Pendência | Onde mudar |
+|---|---|
+| `LIVE.ads` ou `LIVE.iap` em `false` | `src/platform.ts` |
+| `ADMOB.testing` em `true` | `src/platform.ts` |
+| `ADMOB.rewardedId` com o ID de teste do Google (`ca-app-pub-3940256099942544...`) | `src/platform.ts` |
+| `PRIVACY_URL` vazio | `src/game.js` (endereço da política publicada) |
+| `appId` provisório `com.pescaarcade.app` | `capacitor.config.json` |
+
+Fora da trava, mas também obrigatórios: App ID do AdMob no `AndroidManifest.xml` (seção 2), produtos
+criados na Play Console com os IDs da tabela `SKUS` (seção 3), mensagem de consentimento no AdMob e
+público-alvo/`maxAdContentRating` confirmados. Para builds internos: `npm run android:sync:teste`
+(ou `node tools/release-check.mjs --allow-test`), que só avisa.
 - Contas pessoais novas na Play Console precisam de teste fechado com 12 testadores por 14 dias antes de publicar.

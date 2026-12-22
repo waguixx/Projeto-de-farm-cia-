@@ -216,6 +216,164 @@ await run('contexto WebGL perdido e devolvido', v1, async p => {
     window.dispatchEvent(new Event('resize')); }));
   check('contexto devolvido com lowfx ligado: a água não religa', !r.ok && r.vis === 'none', JSON.stringify(r));
 });
+// Lote 7: loja e nativo prontos para o LIVE, com stubs de Capacitor/AdMob/@capacitor/app e CdvPurchase
+function stubNativo(o) {
+  const log = window.__stubLog = [];
+  window.Capacitor = { isNativePlatform: () => true, Plugins: {
+    App: { addListener: (ev, cb) => { log.push('listen:' + ev); if (ev === 'backButton') window.__back = cb; return { remove() {} }; }, exitApp: () => { log.push('exitApp'); } },
+    AdMob: { requestConsentInfo: async () => { log.push('consentInfo'); return { status: o.consent || 'REQUIRED', isConsentFormAvailable: true }; }, showConsentForm: async () => { log.push('consentForm'); return { status: 'OBTAINED' }; },
+      initialize: async cfg => { log.push('initialize:' + JSON.stringify(cfg)); }, prepareRewardVideoAd: async () => { log.push('prepare'); }, showRewardVideoAd: async () => ({ type: 'coin', amount: 1 }) } } };
+  if (!o.loja) return;
+  const H = { approved: [], verified: [], finished: [] }, KEY = '__stubTx';
+  const persist = () => sessionStorage.setItem(KEY, JSON.stringify(rec.transactions.map(t => ({ sku: t.products[0].id, id: t.transactionId, state: t.state }))));
+  const mkTx = (sku, id, state) => { const tx = { transactionId: id, products: [{ id: sku }], state,
+    verify() { log.push('verify:' + id); const rc = { sourceReceipt: { transactions: [tx] }, finish() { log.push('finish:' + id); if (!o.finishFalha) { tx.state = 'finished'; persist(); } H.finished.forEach(f => f(tx)); } }; setTimeout(() => H.verified.forEach(f => f(rc)), 0); } }; return tx; };
+  const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null') || o.pendentes || [];
+  const rec = { transactions: saved.map(t => mkTx(t.sku, t.id, t.state)) };
+  const emit = tx => H.approved.forEach(f => f(tx));
+  const chain = { approved(f) { H.approved.push(f); return chain; }, verified(f) { H.verified.push(f); return chain; }, finished(f) { H.finished.push(f); return chain; } };
+  const store = { register() {}, when: () => chain, localReceipts: [rec],
+    initialize: async () => { log.push('storeInit'); rec.transactions.filter(t => t.state === 'approved').forEach(emit); },
+    get: sku => ({ id: sku, getOffer: () => ({ id: sku, pricingPhases: [{ price: 'R$ 5,49' }] }) }),
+    order: async offer => { log.push('order:' + offer.id); return o.cancela ? { code: 6777006, message: 'cancelado' } : undefined; },
+    restorePurchases: async () => { log.push('restore'); }, owned: sku => (o.owned || []).includes(sku) };
+  window.CdvPurchase = { store, Platform: { GOOGLE_PLAY: 'android-playstore' }, ProductType: { CONSUMABLE: 'consumable', NON_CONSUMABLE: 'non consumable' }, TransactionState: { APPROVED: 'approved' } };
+  window.__aprova = (sku, id) => { let tx = rec.transactions.find(t => t.transactionId === id); if (!tx) { tx = mkTx(sku, id, 'approved'); rec.transactions.push(tx); persist(); } emit(tx); };
+}
+const nativo = o => ({ init: [stubNativo, o] });
+// (espera 1 s antes: a faixa do ganho offline aparece 600 ms depois de abrir e cobriria as mensagens da loja)
+const ligaLoja = async (p, ms = 400) => { await p.waitForTimeout(1000); await p.evaluate(async t => { document.getElementById('splash').style.display = 'none'; __pesca.LIVE.iap = true; __pesca.IAP.timeoutMs = t; await __pesca.initPlatform(); }, ms); };
+const moedas = p => p.evaluate(() => __pesca.S.coins);
+// todas as faixas mostradas desde a última chamada de vigia() (outras faixas, como conquistas e ganho offline, podem cobrir a da loja)
+const vigia = p => p.evaluate(() => { const b = document.getElementById('banner'); window.__faixas = []; if (!window.__obs) { window.__obs = new MutationObserver(() => window.__faixas.push(b.textContent)); window.__obs.observe(b, { childList: true, subtree: true, characterData: true }); } });
+const faixa = p => p.evaluate(() => (window.__faixas || []).concat(document.getElementById('banner').textContent).join(' | '));
+const log = p => p.evaluate(() => window.__stubLog.slice());
+await run('save antigo sem txDone', v1, async p => {
+  check('save antigo: txDone = [] (nenhuma compra entregue)', await p.evaluate(() => Array.isArray(__pesca.S.txDone) && __pesca.S.txDone.length === 0));
+});
+await run('txDone inválido', { ...v1, txDone: [1, '', 'x'.repeat(400), null, ...Array.from({ length: 60 }, (_, i) => 'GPA.' + i)] }, async p => {
+  const t = await p.evaluate(() => __pesca.S.txDone);
+  check('txDone saneado: só textos válidos e no máximo 50', t.length === 50 && t.every(x => typeof x === 'string' && x.startsWith('GPA.')) && t[49] === 'GPA.59', t.length + ' ' + t[0]);
+});
+await run('PWA com LIVE desligado', v1, async p => {
+  await p.evaluate(() => __pesca.openPanel('coins'));
+  check('PWA: loja continua em modo teste com os preços padrão', await p.evaluate(() => { const h = document.getElementById('mbody').innerHTML; return /Modo teste/.test(h) && /R\$ 4,90/.test(h) && !/indisponível/.test(h) && !document.querySelector('#mbody [data-act="pack"]:disabled'); }));
+});
+await run('loja: compra aprovada depois do tempo de espera', v1, async p => {
+  await ligaLoja(p);
+  await p.evaluate(() => __pesca.openPanel('coins'));
+  check('preço vem da loja (priceOf)', await p.evaluate(() => document.querySelector('#mbody [data-act="pack"][data-id="p1"]').textContent === 'R$ 5,49' && !/Modo teste/.test(document.getElementById('mbody').innerHTML)));
+  const c0 = await moedas(p);
+  await vigia(p); await p.evaluate(() => document.querySelector('#mbody [data-act="pack"][data-id="p1"]').click()); await p.waitForTimeout(700);
+  const f = await faixa(p);
+  check('tempo esgotado: avisa "Compra pendente" e não diz "Nada foi cobrado"', /Compra pendente/.test(f) && /chega sozinho/.test(f) && !/Nada foi cobrado/.test(f), f);
+  check('tempo esgotado: nada entregue ainda', (await moedas(p)) - c0 < 50);
+  await p.evaluate(() => __aprova('moedas_punhado', 'GPA.T1')); await p.waitForTimeout(300);
+  const c1 = await moedas(p), s1 = await p.evaluate(() => ({ tx: __pesca.S.txDone, salvo: JSON.parse(localStorage.getItem('pesca-arcade-v1')).txDone }));
+  check('aprovada depois do tempo de espera: entrega 1 vez e grava o transactionId', c1 - c0 >= 800 && s1.tx.filter(x => x === 'GPA.T1').length === 1 && s1.salvo.includes('GPA.T1'), JSON.stringify({ d: c1 - c0, ...s1 }));
+  check('entrega acontece antes do finish', await p.evaluate(() => window.__stubLog.includes('finish:GPA.T1')));
+  await p.evaluate(() => __aprova('moedas_punhado', 'GPA.T1')); await p.waitForTimeout(300);
+  check('mesmo recibo de novo: ignorado (não entrega duas vezes)', (await moedas(p)) - c1 < 50, String((await moedas(p)) - c1));
+  const c2 = await moedas(p);
+  await p.evaluate(() => { __aprova('oferta_inicial', 'GPA.S1'); }); await p.waitForTimeout(300);
+  const c3 = await moedas(p);
+  await p.evaluate(() => { __aprova('oferta_inicial', 'GPA.S2'); }); await p.waitForTimeout(300);
+  const c4 = await moedas(p);
+  check('Oferta inicial (permanente) com outro recibo: moedas só na primeira', c3 - c2 >= 100 && c4 - c3 < 50 && await p.evaluate(() => __pesca.S.starter && __pesca.S.skins[3]), JSON.stringify([c3 - c2, c4 - c3]));
+}, nativo({ loja: true }));
+await run('loja: aprovada 130 s depois (relógio simulado, espera real de 120 s)', v1, async p => {
+  await p.waitForTimeout(1000);
+  await p.clock.install();
+  await p.evaluate(async () => { document.getElementById('splash').style.display = 'none'; __pesca.LIVE.iap = true; await __pesca.initPlatform(); __pesca.openPanel('coins'); });
+  const c0 = await moedas(p), amt = await p.evaluate(() => __pesca.packInfo('p3').amt);
+  await vigia(p); await p.evaluate(() => document.querySelector('#mbody [data-act="pack"][data-id="p3"]').click());
+  await p.clock.fastForward(119000);
+  check('119 s: ainda esperando a loja, sem mensagem de falha', !/Compra (pendente|não concluída)/.test(await faixa(p)), await faixa(p));
+  await p.clock.fastForward(11000);
+  check('130 s: "Compra pendente" (sem "Nada foi cobrado")', /Compra pendente/.test(await faixa(p)) && !/Nada foi cobrado/.test(await faixa(p)), await faixa(p));
+  await p.evaluate(() => __aprova('moedas_bau', 'GPA.T130')); await p.clock.fastForward(1000);
+  const d = (await moedas(p)) - c0;
+  check('aprovada aos 130 s: item entregue 1 vez', d >= amt - 1 && d < amt + 50 && await p.evaluate(() => __pesca.S.txDone.includes('GPA.T130')), JSON.stringify({ d, amt }));
+}, nativo({ loja: true }));
+await run('loja: recibo aprovado e não finalizado ao abrir o app', v1, async p => {
+  await p.waitForTimeout(1000);
+  const c0 = await moedas(p), amt = await p.evaluate(() => __pesca.packInfo('p2').amt);
+  await ligaLoja(p); await p.waitForTimeout(300);
+  const c1 = await moedas(p), l = await log(p);
+  check('ao abrir: recibo pendente é verificado (evento da loja + varredura) e entregue 1 vez', amt >= 4000 && c1 - c0 >= amt - 1 && c1 - c0 < amt + 50 && l.filter(x => x === 'verify:GPA.P2').length >= 2 && await p.evaluate(() => __pesca.S.txDone.filter(x => x === 'GPA.P2').length === 1), JSON.stringify({ d: c1 - c0, l }));
+  await p.reload(); await p.waitForFunction(() => !!window.__pesca);
+  const c2 = await moedas(p); await ligaLoja(p); await p.waitForTimeout(300);
+  check('reabrir com o mesmo recibo ainda sem finalizar: não entrega de novo', (await moedas(p)) - c2 < 50 && (await log(p)).includes('verify:GPA.P2'), String((await moedas(p)) - c2));
+}, nativo({ loja: true, finishFalha: true, pendentes: [{ sku: 'moedas_balde', id: 'GPA.P2', state: 'approved' }] }));
+await run('loja: compra cancelada', v1, async p => {
+  await ligaLoja(p); await p.evaluate(() => __pesca.openPanel('coins'));
+  const c0 = await moedas(p);
+  await vigia(p); await p.evaluate(() => document.querySelector('#mbody [data-act="pack"][data-id="p2"]').click()); await p.waitForTimeout(300);
+  const f = await faixa(p);
+  check('cancelada: "Compra não concluída", sem "Nada foi cobrado" e sem entrega', /Compra não concluída/.test(f) && !/Nada foi cobrado/.test(f) && (await moedas(p)) - c0 < 50, f);
+}, nativo({ loja: true, cancela: true }));
+await run('loja: restaurar compras', v1, async p => {
+  await ligaLoja(p); await p.evaluate(() => __pesca.openPanel('config'));
+  const c0 = await moedas(p); await vigia(p);
+  for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('#mbody [data-act="restore"]').click()); await p.waitForTimeout(300); }
+  const s = await p.evaluate(() => ({ n: __pesca.S.noads, x: __pesca.S.x2, st: __pesca.S.starter, sk: __pesca.S.skins[3], f: document.getElementById('banner').textContent }));
+  check('restaurar (2 vezes): Sem anúncios, Peixes em dobro e Oferta inicial voltam, sem moedas extras', s.n && s.x && s.st && s.sk && (await moedas(p)) - c0 < 50 && /restauradas/.test(await faixa(p)), JSON.stringify(s));
+}, nativo({ loja: true, owned: ['sem_anuncios', 'peixes_em_dobro', 'oferta_inicial'] }));
+await run('app nativo sem loja', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('coins'); });
+  await p.waitForTimeout(1000);
+  check('nativo sem loja: "Loja indisponível no momento" no lugar do modo teste', await p.evaluate(() => { const h = document.getElementById('mbody').innerHTML; return /Loja indisponível no momento/.test(h) && !/Modo teste/.test(h) && [...document.querySelectorAll('#mbody [data-act="pack"]')].every(b => b.disabled); }));
+  const c0 = await moedas(p);
+  await vigia(p); await forcar(p, 'pack');
+  check('nativo sem loja: comprar não abre a compra de teste nem entrega', await p.evaluate(() => __pesca.panel !== 'buy') && (await moedas(p)) - c0 < 50 && /indisponível/.test(await faixa(p)));
+  await p.evaluate(() => __pesca.openPanel('missions'));
+  check('nativo sem loja: passe premium também desabilitado', await p.evaluate(() => { const b = document.querySelector('#mbody [data-act="pack"][data-id="pass"]'); return !b || b.disabled; }));
+}, nativo({ loja: false }));
+await run('botão Voltar do Android', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('shop'); });
+  check('Voltar: listener registrado', (await log(p)).includes('listen:backButton'));
+  await p.evaluate(() => window.__back());
+  check('Voltar: fecha o painel', await p.evaluate(() => !__pesca.panel && !document.getElementById('modal').classList.contains('on')));
+  await p.evaluate(() => __pesca.startCast()); await p.waitForTimeout(400); await p.evaluate(() => window.__back());
+  check('Voltar: pausa a pescaria', await p.evaluate(() => __pesca.paused && document.getElementById('pause').style.display === 'flex'));
+  await p.evaluate(() => { document.getElementById('pause').click(); const P = __pesca; P.G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.finish(); }); await p.waitForTimeout(300);
+  check('Voltar: resultado aberto', await p.evaluate(() => __pesca.resOn));
+  await p.evaluate(() => window.__back()); // 1º Voltar: como o OK, pula a contagem das moedas
+  await p.evaluate(() => window.__back()); check('Voltar: fecha o resultado (como o botão OK)', await p.evaluate(() => !__pesca.resOn));
+  await p.waitForTimeout(400);
+  check('Voltar: não fecha o app com algo aberto', !(await log(p)).includes('exitApp'));
+  await p.evaluate(() => { __pesca.closePanel(); window.__back(); });
+  check('Voltar: parado no barco e sem nada aberto, fecha o app', (await log(p)).includes('exitApp'));
+}, nativo({ loja: false }));
+for (const consent of ['REQUIRED', 'NOT_REQUIRED']) await run('AdMob: consentimento ' + consent, v1, async p => {
+  await p.evaluate(async () => { __pesca.LIVE.ads = true; await __pesca.initPlatform(); }); await p.waitForTimeout(100);
+  const l = await log(p), i = k => l.findIndex(x => x.startsWith(k));
+  const ini = l.find(x => x.startsWith('initialize:')) || '', cfg = JSON.parse(ini.slice(11) || '{}');
+  check(`AdMob (${consent}): consentimento antes de initialize e do preload`, i('consentInfo') >= 0 && i('consentInfo') < i('initialize') && i('initialize') < i('prepare') && (consent === 'REQUIRED' ? i('consentForm') > i('consentInfo') && i('consentForm') < i('initialize') : i('consentForm') < 0), l.join(','));
+  check(`AdMob (${consent}): classificação G e marcações de idade provisórias`, cfg.maxAdContentRating === 'General' && cfg.tagForUnderAgeOfConsent === false && cfg.tagForChildDirectedTreatment === false && cfg.initializeForTesting === true, ini);
+}, nativo({ loja: false, consent }));
+await run('importar progresso preserva compras', { ...v1, noads: true, x2: false, starter: true }, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('config'); document.querySelector('#mbody [data-act="import"]').click();
+    const j = JSON.parse(JSON.stringify(__pesca.S)); j.noads = false; j.x2 = true; j.starter = false; j.coins = 999; j.txDone = ['GPA.OUTRO'];
+    document.getElementById('cfgtxt').value = btoa(unescape(encodeURIComponent(JSON.stringify(j)))); document.querySelector('#mbody [data-act="importok"]').click(); });
+  await p.waitForTimeout(500); await p.waitForFunction(() => !!window.__pesca);
+  const s = await S(p);
+  check('importar: progresso do código, mas Sem anúncios/Peixes em dobro/Oferta inicial deste aparelho', Math.floor(s.coins) >= 999 && s.coins < 2000 && s.noads === true && s.x2 === false && s.starter === true && !s.txDone.includes('GPA.OUTRO'), JSON.stringify({ c: s.coins, n: s.noads, x: s.x2, st: s.starter, tx: s.txDone }));
+});
+{ // trava de release (AR-I1)
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
+  const rc = (...a) => spawnSync(process.execPath, ['tools/release-check.mjs', ...a], { encoding: 'utf8' });
+  const r1 = rc(), r2 = rc('--allow-test');
+  check('release:check: recusa o projeto em modo teste', r1.status === 1 && /LIVE\.ads/.test(r1.stdout) && /ADMOB\.testing/.test(r1.stdout) && /3940256099942544/.test(r1.stdout) && /PRIVACY_URL/.test(r1.stdout) && /appId/.test(r1.stdout), r1.stdout);
+  check('release:check --allow-test: só avisa', r2.status === 0, r2.stdout);
+  const d = mkdtempSync((await import('node:os')).tmpdir() + '/pesca-rc-'); mkdirSync(d + '/src', { recursive: true });
+  writeFileSync(d + '/src/platform.ts', readFileSync('src/platform.ts', 'utf8').replace(/ads: false, iap: false/, 'ads: true, iap: true').replace("ca-app-pub-3940256099942544/5224354917", 'ca-app-pub-1111111111111111/2222222222').replace('testing: true,', 'testing: false,'));
+  writeFileSync(d + '/src/game.js', readFileSync('src/game.js', 'utf8').replace("PRIVACY_URL=''", "PRIVACY_URL='https://exemplo.invalid/privacidade.html'"));
+  writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca' }));
+  const r3 = rc('--root', d);
+  check('release:check: passa com tudo configurado', r3.status === 0, r3.stdout);
+}
 { const { browser, ctx, page: a, errors } = await open(srv.url, { storage: v1 });
   try {
     const b = await ctx.newPage(); await b.goto(srv.url); await b.waitForFunction(() => !!window.__pesca); await a.waitForTimeout(300);

@@ -3,10 +3,12 @@
 // HOJE: tudo em MODO TESTE. O jogo mostra o "anúncio de teste" de 3 s e a tela de compra de teste,
 // sem cobrar nada. Na web/PWA continua sempre assim.
 //
-// PARA LIGAR NO APK (ver docs/APK.md):
-//   1. preencha os IDs abaixo;   2. mude LIVE.ads e/ou LIVE.iap para true;   3. gere o app com Capacitor.
-// O código nativo usa os plugins @capacitor-community/admob e cordova-plugin-purchase, acessados
-// pelos objetos globais que eles criam; se o plugin não estiver presente, o jogo volta ao modo teste.
+// PARA LIGAR NO APK (ver docs/APK.md, seção "Ligar o LIVE"):
+//   1. preencha os IDs abaixo (ADMOB.rewardedId e, se mudar, a tabela SKUS);
+//   2. mude LIVE.ads e/ou LIVE.iap para true e ADMOB.testing para false na versão da loja;
+//   3. `npm run android:sync` (roda o `npm run release:check`, que recusa o build se algo ainda for de teste).
+// O código nativo usa os plugins @capacitor-community/admob, cordova-plugin-purchase e @capacitor/app,
+// acessados pelos objetos globais que eles criam; se o plugin não estiver presente, o jogo volta ao modo teste.
 // ATENÇÃO: os caminhos nativos foram escritos conforme a documentação dos plugins, mas só podem ser
 // validados em um aparelho com as contas configuradas.
 export const LIVE = { ads: false, iap: false };
@@ -15,6 +17,11 @@ export const ADMOB = {
   // ID de teste oficial do Google para vídeo recompensado. Troque pelo seu bloco de anúncios.
   rewardedId: 'ca-app-pub-3940256099942544/5224354917',
   testing: true, // deixe true até o app ser aprovado, para não arriscar a conta do AdMob
+  // Classificação máxima dos anúncios. 'General' = classificação G (livre), o valor mais conservador.
+  // Provisório: o público-alvo final é decisão do Wagner (Famílias/<13 anos muda as regras do AdMob).
+  maxAdContentRating: 'General',
+  tagForUnderAgeOfConsent: false, // provisório (decisão do Wagner)
+  tagForChildDirectedTreatment: false, // provisório (decisão do Wagner)
 };
 
 /** Produtos do jogo -> IDs cadastrados no Google Play Console. */
@@ -29,31 +36,110 @@ export const SKUS: Record<string, { sku: string; consumable: boolean; sub?: bool
   pass: { sku: 'passe_mensal', consumable: true }, // comprado de novo a cada mês
 };
 
+/** Tempo que a tela espera a loja antes de avisar "Compra pendente" (a entrega continua valendo depois). */
+export const IAP = { timeoutMs: 120000 };
+
 const w = window as any;
 const cap = () => w.Capacitor;
 export const isNative = (): boolean => !!(cap() && cap().isNativePlatform && cap().isNativePlatform());
 const admob = () => (cap() && cap().Plugins && cap().Plugins.AdMob) || null;
+const appPlugin = () => (cap() && cap().Plugins && cap().Plugins.App) || null;
 const store = () => (w.CdvPurchase && w.CdvPurchase.store) || null;
 
 export const adsLive = () => LIVE.ads && isNative() && !!admob();
 export const iapLive = () => LIVE.iap && isNative() && !!store();
 
-let adsReady = false, iapReady = false;
-const pending: Record<string, (ok: boolean) => void> = {};
+let adsReady = false, iapReady = false, iapWired = false;
+
+/* ---------- Entrega das compras ----------
+ * A entrega é feita aqui, no `verified`, ANTES do `finish()`, e não depende da tela de compra estar aberta:
+ * vale para a compra aprovada depois do tempo de espera, para PIX/boleto aprovados mais tarde e para os
+ * recibos aprovados que ficaram sem finalizar (app fechado no meio). O jogo registra quem entrega com
+ * `setDeliver`; ele guarda os `transactionId` já entregues no save, então entregar duas vezes é impossível. */
+export type Deliver = (id: string, txId: string) => void;
+let deliverCb: Deliver | null = null;
+const waiting: any[] = []; // recibos verificados antes de o jogo registrar a entrega
+const pending: Record<string, (r: PurchaseResult) => void> = {};
+const idOfSku = (sku: string) => Object.keys(SKUS).find(k => SKUS[k].sku === sku) || null;
+
+/** Registra a função do jogo que entrega o item (idempotente por transactionId do lado do jogo). */
+export function setDeliver(cb: Deliver): void {
+  deliverCb = cb;
+  while (waiting.length) { const rc = waiting.shift(); deliver(rc); finish(rc); }
+}
+
+function txsOf(rc: any): any[] {
+  if (rc && rc.sourceReceipt && Array.isArray(rc.sourceReceipt.transactions)) return rc.sourceReceipt.transactions;
+  if (rc && Array.isArray(rc.transactions)) return rc.transactions;
+  return [];
+}
+
+function deliver(rc: any): void {
+  for (const tx of txsOf(rc)) {
+    const txId = String((tx && tx.transactionId) || '');
+    for (const pr of (tx && tx.products) || []) {
+      const sku = pr && pr.id, id = sku ? idOfSku(sku) : null;
+      if (!id) continue;
+      try { deliverCb!(id, txId ? txId : sku + ':' + String(tx.purchaseDate ? +new Date(tx.purchaseDate) : '')); } catch { /* nunca derrubar a loja por um erro do jogo */ }
+      const cb = pending[sku]; if (cb) { delete pending[sku]; cb('ok'); }
+    }
+  }
+}
+function finish(rc: any): void { try { if (rc && typeof rc.finish === 'function') rc.finish(); } catch { /* a loja tenta de novo no próximo início */ } }
+
+function onVerified(rc: any): void {
+  if (!deliverCb) { waiting.push(rc); return; }
+  deliver(rc); finish(rc);
+}
+
+/** Recibos já aprovados e ainda não finalizados (app fechado no meio da compra, PIX aprovado depois...). */
+function flushApproved(): void {
+  const C = w.CdvPurchase, s = store();
+  if (!C || !s) return;
+  const APPROVED = (C.TransactionState && C.TransactionState.APPROVED) || 'approved';
+  for (const r of s.localReceipts || []) for (const tx of (r && r.transactions) || []) {
+    if (tx && tx.state === APPROVED && typeof tx.verify === 'function') { try { tx.verify(); } catch { /* tenta de novo no próximo início */ } }
+  }
+}
+
+/* ---------- Consentimento (UMP) ----------
+ * Antes de iniciar o AdMob: pergunta ao Google se este usuário precisa de consentimento (LGPD/GDPR) e,
+ * se precisar, mostra o formulário configurado no painel do AdMob (Privacidade e mensagens). */
+async function adConsent(): Promise<void> {
+  const a = admob();
+  if (!a || typeof a.requestConsentInfo !== 'function') return;
+  try {
+    const info = await a.requestConsentInfo();
+    if (info && info.isConsentFormAvailable && info.status === 'REQUIRED' && typeof a.showConsentForm === 'function') await a.showConsentForm();
+  } catch { /* sem resposta do Google: o SDK do AdMob segue as regras padrão de anúncios não personalizados */ }
+}
 
 export async function initPlatform(): Promise<void> {
   if (adsLive() && !adsReady) {
-    try { await admob().initialize({ initializeForTesting: ADMOB.testing }); adsReady = true; preload(); } catch { adsReady = false; }
+    try {
+      await adConsent();
+      await admob().initialize({
+        initializeForTesting: ADMOB.testing,
+        maxAdContentRating: ADMOB.maxAdContentRating,
+        tagForUnderAgeOfConsent: ADMOB.tagForUnderAgeOfConsent,
+        tagForChildDirectedTreatment: ADMOB.tagForChildDirectedTreatment,
+      });
+      adsReady = true; preload();
+    } catch { adsReady = false; }
   }
   if (iapLive() && !iapReady) {
     try {
       const C = w.CdvPurchase, s = C.store;
-      s.register(Object.values(SKUS).map(p => ({ id: p.sku, platform: C.Platform.GOOGLE_PLAY, type: p.consumable ? C.ProductType.CONSUMABLE : C.ProductType.NON_CONSUMABLE })));
-      s.when().approved((tx: any) => tx.verify()).verified((rc: any) => rc.finish()).finished((tx: any) => {
-        for (const pr of tx.products || []) { const cb = pending[pr.id]; if (cb) { delete pending[pr.id]; cb(true); } }
-      });
+      if (!iapWired) {
+        iapWired = true;
+        s.register(Object.values(SKUS).map(p => ({ id: p.sku, platform: C.Platform.GOOGLE_PLAY, type: p.consumable ? C.ProductType.CONSUMABLE : C.ProductType.NON_CONSUMABLE })));
+        s.when().approved((tx: any) => tx.verify()).verified((rc: any) => onVerified(rc)).finished((tx: any) => {
+          for (const pr of (tx && tx.products) || []) { const cb = pending[pr.id]; if (cb) { delete pending[pr.id]; cb('ok'); } }
+        });
+      }
       await s.initialize([C.Platform.GOOGLE_PLAY]);
       iapReady = true;
+      flushApproved();
     } catch { iapReady = false; }
   }
 }
@@ -76,21 +162,26 @@ export async function showRewarded(): Promise<boolean> {
 
 /** Preço local vindo da loja (ex.: "R$ 4,90"), ou null para usar o texto padrão do jogo. */
 export function priceOf(id: string): string | null {
-  if (!iapLive() || !iapReady) return null;
+  if (!iapLive() || !iapReady || !SKUS[id]) return null;
   try { const p = store().get(SKUS[id].sku), o = p && p.getOffer(); return (o && o.pricingPhases && o.pricingPhases[0] && o.pricingPhases[0].price) || null; } catch { return null; }
 }
 
-/** Abre a compra na Google Play. Resolve true quando a compra foi aprovada e finalizada. */
-export function purchase(id: string): Promise<boolean> {
+/** Resultado só para a TELA: a entrega do item é sempre feita pelo `setDeliver`, mesmo depois do tempo de espera.
+ *  'ok' = entregue; 'pendente' = a loja ainda não aprovou (o item chega sozinho se aprovar); 'falhou' = não concluída. */
+export type PurchaseResult = 'ok' | 'pendente' | 'falhou';
+
+/** Abre a compra na Google Play. */
+export function purchase(id: string): Promise<PurchaseResult> {
   return new Promise(resolve => {
-    if (!iapLive() || !iapReady || !SKUS[id]) { resolve(false); return; }
+    if (!iapLive() || !iapReady || !SKUS[id]) { resolve('falhou'); return; }
     try {
       const sku = SKUS[id].sku, offer = store().get(sku) && store().get(sku).getOffer();
-      if (!offer) { resolve(false); return; }
-      const t = setTimeout(() => { if (pending[sku]) { delete pending[sku]; resolve(false); } }, 120000);
-      pending[sku] = ok => { clearTimeout(t); resolve(ok); };
-      store().order(offer).then((err: any) => { if (err && pending[sku]) { clearTimeout(t); delete pending[sku]; resolve(false); } });
-    } catch { resolve(false); }
+      if (!offer) { resolve('falhou'); return; }
+      const t = setTimeout(() => { if (pending[sku]) { delete pending[sku]; resolve('pendente'); } }, IAP.timeoutMs);
+      pending[sku] = r => { clearTimeout(t); resolve(r); };
+      Promise.resolve(store().order(offer)).then((err: any) => { if (err && pending[sku]) { clearTimeout(t); delete pending[sku]; resolve('falhou'); } },
+        () => { if (pending[sku]) { clearTimeout(t); delete pending[sku]; resolve('falhou'); } });
+    } catch { resolve('falhou'); }
   });
 }
 
@@ -99,3 +190,13 @@ export async function restore(): Promise<string[]> {
   if (!iapLive() || !iapReady) return [];
   try { await store().restorePurchases(); return Object.keys(SKUS).filter(id => !SKUS[id].consumable && store().owned(SKUS[id].sku)); } catch { return []; }
 }
+
+/* ---------- Botão Voltar do Android (@capacitor/app) ---------- */
+/** Registra o tratamento do botão Voltar. Só tem efeito no app nativo com o plugin @capacitor/app. */
+export function onBack(cb: () => void): void {
+  const a = appPlugin();
+  if (!isNative() || !a || typeof a.addListener !== 'function') return;
+  try { a.addListener('backButton', () => cb()); } catch { /* sem plugin: o Android usa o Voltar padrão */ }
+}
+/** Fecha o app (só no nativo). */
+export function exitApp(): void { const a = appPlugin(); try { if (isNative() && a && a.exitApp) a.exitApp(); } catch { /* nada */ } }
