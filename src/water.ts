@@ -36,7 +36,7 @@ void main(){
   // raios de sol inclinados saindo da superfície
   float a=s.x*.03+wy*.011;
   float ray=pow(max(0.,sin(a+sin(uT*.35+a*.6)*.9)*.5+.5),4.)+.6*pow(max(0.,sin(a*1.9-uT*.22)*.5+.5),6.);
-  col+=uTint*ray*uRay*exp(-d/16.)*.2;
+  col+=uTint*ray*uRay*exp(-d/24.)*.3;
   // faixa clara logo abaixo da superfície
   col+=vec3(1.)*.16*exp(-wy/34.);
   // abismo: pulsos bioluminescentes ao fundo

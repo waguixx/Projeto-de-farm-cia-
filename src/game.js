@@ -496,6 +496,7 @@ function startDaily(){ensureDaily();if(S.daily.tries>=3)return;G.mode='daily';ge
 
 function eY(e){return e.kind==='cut'?e.y+Math.sin(G.t*2+e.ph)*8:e.kind==='fish'&&!e.legend?e.y+Math.sin(G.t*1.7+e.ph)*4:e.y;}
 function update(rdt){
+  if(!(rdt>0))rdt=0; // G.rt nunca anda para trás (raio negativo no arc com relógio simulado)
   const cast=G.phase==='down'||G.phase==='up';
   G.rt+=rdt;S.stats.sec+=rdt;if(G.punch>0)G.punch=Math.max(0,G.punch-rdt*7);if(G.shake>0)G.shake=shakeOn()?G.shake-rdt:0;if(G.flash>0)G.flash-=rdt;if(G.pop){G.pop.life-=rdt*1.1;if(G.pop.life<=0)G.pop=null;}
   if(G.rev>0)return;
@@ -849,7 +850,7 @@ function auxBody(c,col){
 function cloud(c,x,y,s,col,shd){if(shd){c.fillStyle=shd;c.beginPath();c.arc(x,y+5*s,13*s,0,7);c.arc(x+16*s,y-3*s,18*s,0,7);c.arc(x+36*s,y+5*s,14*s,0,7);c.arc(x+18*s,y+9*s,17*s,0,7);c.fill();}
   c.fillStyle=col;c.beginPath();c.arc(x,y,13*s,0,7);c.arc(x+16*s,y-8*s,18*s,0,7);c.arc(x+36*s,y,14*s,0,7);c.arc(x+18*s,y+4*s,17*s,0,7);c.fill();}
 function birds(c,sy,t,col){c.strokeStyle=col;c.lineWidth=2;c.lineCap='round';for(let i=0;i<3;i++){const x=(t*16+i*140)%(W+80)-40,y=sy-168+i*17+Math.sin(t+i)*4,f=Math.sin(t*7+i)*4;c.beginPath();c.moveTo(x-7,y-f);c.quadraticCurveTo(x-3,y-4,x,y);c.quadraticCurveTo(x+3,y-4,x+7,y-f);c.stroke();}}
-const SKYG={},HILLG=[],AURG=[],TREES=[[232,-34,1],[262,-40,1.25],[330,-42,1.1],[300,-38,.85],[14,-40,1]];
+const SKYG={},HAZEG={},HILLG=[],AURG=[],TREES=[[232,-34,1],[262,-40,1.25],[330,-42,1.1],[300,-38,.85],[14,-40,1]];
 function drawSky(c,sy,t){
   const id=SCENES[S.scene].id,top=sy-SKY-80;
   c.save();c.beginPath();c.rect(0,top,W,sy-top+2);c.clip();
@@ -896,6 +897,9 @@ function drawSky(c,sy,t){
     c.fillStyle='#140b24';c.beginPath();c.moveTo(220,sy);c.lineTo(240,sy-52);c.lineTo(252,sy-30);c.lineTo(268,sy-78);c.lineTo(286,sy-26);c.lineTo(300,sy-46);c.lineTo(340,sy);c.fill();
     c.beginPath();c.moveTo(-5,sy);c.lineTo(10,sy-40);c.lineTo(26,sy-18);c.lineTo(40,sy-34);c.lineTo(62,sy);c.fill();
   }
+  // névoa no horizonte: o que está longe perde contraste (perspectiva aérea). 1 gradiente guardado por mar.
+  let hz=HAZEG[id];if(!hz){hz=HAZEG[id]=c.createLinearGradient(0,-56,0,0);const hc={rio:'236,251,255',mar:'255,220,160',gelo:'110,170,200',abismo:'90,60,120'}[id];hz.addColorStop(0,'rgba('+hc+',0)');hz.addColorStop(1,'rgba('+hc+',.5)');}
+  c.save();c.translate(0,sy);c.fillStyle=hz;c.fillRect(0,-56,W,58);c.restore();
   c.restore();
 }
 function wallX(wy,side,amp,base){const n=Math.sin(wy*.013+side*40)*.5+Math.sin(wy*.031+2+side*9)*.3+Math.sin(wy*.0071+5)*.2;return(base+amp*n)*Math.max(0,Math.min(1,(wy-30)/120));}
@@ -913,13 +917,73 @@ function plant(c,x,y,dir,id,h,t){
 let BGF=null;
 function bgFish(){if(BGF)return BGF;BGF=document.createElement('canvas');BGF.width=72;BGF.height=36;const a=BGF.getContext('2d');a.fillStyle='#001424';a.beginPath();a.ellipse(40,18,20,8,0,0,7);a.moveTo(22,18);a.lineTo(10,10);a.lineTo(10,26);a.fill();
   try{const b=document.createElement('canvas');b.width=72;b.height=36;const bc=b.getContext('2d');bc.filter='blur(1.6px)';bc.drawImage(BGF,0,0);BGF=b;}catch(e){}return BGF;}
+/* ================= DESENHO: profundidade em camadas (Revisão visual, nível A) =================
+   Maciços de longe e blocos da frente são caminhos (Path2D) montados uma vez por mar numa faixa de TILE u que se repete
+   na vertical; por quadro só há fill de cor sólida, o que custa bem menos que compor imagens desfocadas sem GPU
+   (medido: camadas de imagem custavam ~30% do quadro no Chromium sem GPU; Tribunal 2026-12-22).
+   longe (parallax .3, cor perto da água, borda de cima iluminada) -> paredes -> peixes -> perto (parallax 1.35, escura,
+   só nas faixas de NEARW u das bordas). Só o mar atual fica em cache. */
+const TILE=720,NEARW=46,DEPL=new Map();
+const DEPC={rio:{far:'#0b3f3c',near:'#021712',ray:.55},mar:{far:'#0b2456',near:'#0a0622',ray:.5},gelo:{far:'#c4ecfa',near:'#06263d',ray:.3},abismo:{far:'#120a2c',near:'#010008',ray:.1}};
+function mkCv(w,h){const k=document.createElement('canvas');k.width=Math.max(1,Math.ceil(w));k.height=Math.max(1,Math.ceil(h));return k;}
+// corta uma imagem em faixas de 40 u e, em cada faixa, só nos trechos que têm desenho (vãos transparentes de mais de 12 px
+// ficam de fora): o custo do canvas sem GPU é a área composta. Lê de uma cópia (canvas lido por getImageData fica lento como origem).
+function slices(s){const k=s.cv,r=s.r,bh=Math.max(1,Math.round(40*r)),out=[],cw=k.width;let d;
+  try{const tmp=mkCv(cw,k.height),tc=tmp.getContext('2d');tc.drawImage(k,0,0);d=tc.getImageData(0,0,cw,k.height).data;}catch(e){return[{cv:k,sx:0,sy:0,sw:cw,sh:k.height,x:s.x,y:s.y,w:s.w,h:s.h}];}
+  for(let y0=0;y0<k.height;y0+=bh){const y1=Math.min(k.height,y0+bh),col=new Uint8Array(cw);
+    for(let y=y0;y<y1;y++)for(let x=0;x<cw;x++)if(d[(y*cw+x)*4+3]>3)col[x]=1;
+    let a=-1,last=-99;const emit=(a,b)=>out.push({cv:k,sx:a,sy:y0,sw:b-a+1,sh:y1-y0,x:s.x+a/r,y:s.y+y0/r,w:(b-a+1)/r,h:(y1-y0)/r});
+    for(let x=0;x<cw;x++)if(col[x]){if(a<0)a=x;else if(x-last>12){emit(a,last);a=x;}last=x;}
+    if(a>=0)emit(a,last);}
+  return out;}
+function depthLayers(sc){let L=DEPL.get(sc.id);if(L)return L;
+  DEPL.clear(); // só o mar atual fica em cache: trocar de mar solta o anterior
+  const id=sc.id,C=DEPC[id]||DEPC.rio,far=[],near=[];
+  // longe: maciços de rocha/coral/gelo saindo das laterais (até ~38% da largura); rim = só o contorno de cima, mais claro
+  for(let i=0;i<8;i++){const side=i&1,y0=i*TILE/8+hash(i+3)*40,hgt=110+hash(i+7)*140,reach=55+hash(i+11)*75,ex=side?W+4:-4,p=new Path2D(),rim=new Path2D();p.moveTo(ex,y0-hgt*.2);
+    for(let k=0;k<=8;k++){const q=k/8,jag=(id==='gelo'||id==='abismo'?26:10)*(hash(i*9+k+3)-.5),xx=Math.sin(q*Math.PI)*reach+jag+(id==='gelo'?(k%2)*14:0),x=side?W-xx:xx,y=y0+q*hgt;
+      p.lineTo(x,y);if(k<=4){k?rim.lineTo(x,y+1.5):rim.moveTo(x,y+1.5);}}
+    p.lineTo(ex,y0+hgt*1.2);p.closePath();far.push({p,rim,y0:y0-hgt*.2-4,y1:y0+hgt*1.2+4});}
+  // algas (Rio) e ramos de coral (Mar)
+  const alg=new Path2D();if(id==='rio'||id==='mar')for(let i=0;i<8;i++){const side=i&1,x0=side?W-18-hash(i+20)*70:18+hash(i+20)*70,y0=hash(i+30)*(TILE-200)+190,hgt=70+hash(i+40)*110;
+    alg.moveTo(x0,y0);if(id==='rio')alg.bezierCurveTo(x0+12,y0-hgt*.3,x0-12,y0-hgt*.6,x0+6,y0-hgt);
+    else{alg.lineTo(x0,y0-hgt*.5);for(let k=0;k<3;k++){alg.moveTo(x0,y0-hgt*(.3+k*.18));alg.lineTo(x0+(k%2?-1:1)*(14+k*6),y0-hgt*(.55+k*.15));}}}
+  // perto: blocos escuros e lâminas nas bordas
+  for(let i=0;i<6;i++){const side=i&1,y0=i*TILE/6+hash(i+90)*50,hgt=160+hash(i+91)*120,reach=Math.min(28,NEARW-18)*(.6+hash(i+92)*.4),ex=side?W+6:-6,p=new Path2D(),st=new Path2D();p.moveTo(ex,y0);
+    for(let k=0;k<=6;k++){const q=k/6,x=Math.sin(q*Math.PI)*reach+(hash(i*7+k)-.5)*6;p.lineTo(side?W-x:x,y0+q*hgt);}p.lineTo(ex,y0+hgt);p.closePath();
+    if(id!=='gelo')for(let k=0;k<2;k++){const bx=side?W-6-k*7:6+k*7,by=y0+hgt*(.35+k*.3),dx=(side?-1:1)*Math.min(22,NEARW-24);st.moveTo(bx,by);st.quadraticCurveTo(bx+dx,by-40,bx+dx*.55,by-90);}
+    near.push({p,st,y0:y0-100,y1:y0+hgt+4});}
+  DEPL.set(sc.id,L={far,alg,near,ray:null,C,rimC:mix(C.far,'#ffffff',id==='gelo'?.6:.35)});return L;}
+// raios de sol do modo 2D (o shader tem os seus): feixes desfocados presos à superfície, em meia resolução, criados só se usados
+function rayLayer(L){if(L.ray)return L.ray;const R=.5,k=mkCv(W*R,560*R),r=k.getContext('2d');r.scale(R,R);try{r.filter='blur('+(7*R)+'px)';}catch(e){}
+  for(let i=0;i<6;i++){const x=20+i*64+hash(i+120)*30,w0=10+hash(i+121)*16,w1=w0*3.2,sk=-70-hash(i+122)*30,g=r.createLinearGradient(0,0,0,540);
+    g.addColorStop(0,'rgba(255,255,240,'+(.5+hash(i+123)*.25)+')');g.addColorStop(.55,'rgba(255,255,240,.12)');g.addColorStop(1,'rgba(255,255,240,0)');
+    r.fillStyle=g;r.beginPath();r.moveTo(x,0);r.lineTo(x+w0,0);r.lineTo(x+w0+sk+w1,540);r.lineTo(x+sk,540);r.closePath();r.fill();}
+  return L.ray=k;}
+// repete uma lista de caminhos a cada TILE u com parallax f; fn(item) desenha o item já transladado
+function tiles(c,list,cam,f,ys,fn){const off=cam*f;for(let k=Math.floor((off+ys-TILE*1.5)/TILE);k<=Math.floor((off+H)/TILE);k++){const oy=k*TILE-off;let moved=false;
+  for(const q of list){if(q.y0+oy>H||q.y1+oy<ys)continue;if(!moved){c.save();c.translate(0,oy);moved=true;}fn(q);}if(moved)c.restore();}}
+// camada de fundo + raios (dentro do drawUnder, antes das paredes)
+function drawFar(c,sc,cam,ys,d0,t,sy){const L=depthLayers(sc),a=(sc.id==='gelo'?.3:.6)*Math.min(1,.35+d0/25);
+  c.save();c.beginPath();c.rect(0,ys,W,H-ys+16);c.clip();
+  c.globalAlpha=a;c.fillStyle=L.C.far;c.strokeStyle=L.rimC;c.lineWidth=3;c.lineJoin='round';c.lineCap='round';
+  tiles(c,L.far,cam,.3,ys,q=>{c.fill(q.p);c.stroke(q.rim);});
+  if(sc.id==='rio'||sc.id==='mar'){c.strokeStyle=L.C.far;c.lineWidth=sc.id==='rio'?4:6;const off=cam*.3;for(let k=Math.floor((off+ys-TILE)/TILE);k<=Math.floor((off+H)/TILE);k++){c.save();c.translate(0,k*TILE-off);c.stroke(L.alg);c.restore();}}
+  if(!WATER.ok&&d0<80){const ra=L.C.ray*Math.max(0,1-d0/80);if(ra>.01){c.globalCompositeOperation='lighter';c.globalAlpha=ra*(.75+Math.sin(t*.7)*.25);c.drawImage(rayLayer(L),Math.sin(t*.23)*14,sy+8,W,560);c.globalCompositeOperation='source-over';}}
+  c.restore();c.globalAlpha=1;}
+// camada da frente + bokeh (depois dos peixes)
+function drawNear(c,sc,cam,ys,t){const L=depthLayers(sc);
+  c.save();c.beginPath();c.rect(0,ys+30,NEARW,H);c.rect(W-NEARW,ys+30,NEARW,H);c.clip();c.globalAlpha=.85;c.fillStyle=L.C.near;c.strokeStyle=L.C.near;c.lineWidth=5;c.lineCap='round';
+  tiles(c,L.near,cam,1.35,ys+30,q=>{c.fill(q.p);c.stroke(q.st);});c.restore();
+  c.save();c.beginPath();c.rect(0,ys+30,W,H);c.clip();c.globalAlpha=1;for(let i=0;i<5;i++){const x=hash(i+200)*W+Math.sin(t*.4+i)*12,y=((hash(i+210)*1400-cam*1.6-t*6)%(H+120)+H+120)%(H+120)-60;if(y<ys+30)continue;
+    glow(c,x,y,0,10+(i%3)*5,sc.id==='abismo'?'rgba(120,255,235,.35)':'rgba(220,245,255,.3)',.6);}
+  c.restore();}
+
 const WALLG=new Map(),BUBG=[];let SURFG=null;
 function drawUnder(c,sc,cam,sy,t){
   const y0=Math.max(sy,0),d0=Math.max(0,cam)/PPM;
-  c.fillStyle='rgba(0,10,25,.12)';const cf=cam*.5;
-  for(let k=Math.floor(cf/260)-1;k<=Math.floor((cf+H)/260)+1;k++){if(k<0)continue;const y=k*260+130-cf+(sy>0?sy*.5:0);c.beginPath();c.ellipse(k%2?W+6:-6,y,50+hash(k)*40,130,0,0,7);c.fill();}
   const bf=bgFish();c.save();c.globalAlpha=.16;for(let i=0;i<7;i++){const dir=i%2?1:-1,x=((t*(14+i*4)*dir+i*90)%(W+80)+W+80)%(W+80)-40,y=((i*173-cam*.6)%(H+60)+H+60)%(H+60)-30;if(y<y0+20)continue;const s=.6+hash(i)*.5;c.save();c.translate(x,y);c.scale(dir*s,s);c.drawImage(bf,-36,-18);c.restore();}c.restore();
-  if(!WATER.ok&&d0<45){c.save();c.globalAlpha=.12*(1-d0/45);c.fillStyle='#fff';for(let i=0;i<5;i++){const x=i*86-30+Math.sin(t*.5+i)*18;c.beginPath();c.moveTo(x,y0);c.lineTo(x+34,y0);c.lineTo(x-40,y0+460);c.lineTo(x-100,y0+460);c.closePath();c.fill();}c.restore();}
+  drawFar(c,sc,cam,Math.max(sy+26,-16),d0,t,sy);
   if(!WATER.ok&&d0<42){const a=1-d0/42;c.save();c.globalCompositeOperation='lighter';c.strokeStyle='rgba(170,235,255,'+(.06*a)+')';c.lineWidth=7;c.lineCap='round';
     for(let i=0;i<7;i++){const by=y0+14+i*26-((cam>0?cam:0)%26);c.beginPath();for(let x=-10;x<=W+10;x+=12){const y=by+Math.sin(x*.05+t*1.3+i*1.7)*6+Math.sin(x*.11-t*.9+i)*3;x<0?c.moveTo(x,y):c.lineTo(x,y);}c.stroke();}c.restore();}
   const ys=Math.max(sy+26,-16);
@@ -967,8 +1031,10 @@ function buildCard(kind){const sc=SCENES[kind==='daily'?dailyScene():S.scene];le
   return{cvs,text:text+(GAME_URL?'\n'+GAME_URL:'')};}
 function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'pesca-arcade-'+kind+'.png',GAME_URL).then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
   S.stats.shares++;checkAch();save();if(r==='saved')banner('<b>Imagem salva!</b>O texto foi copiado: é só colar no WhatsApp junto com a imagem.',4200);});}
-let VIG=null,VIGH=0,LIMG=null,DARKG=null,BOBG=null,DUELG=null;
-function vignette(){if(VIG&&VIGH===H)return VIG;VIGH=H;VIG=document.createElement('canvas');VIG.width=W;VIG.height=Math.ceil(H);const v=VIG.getContext('2d');const g=v.createRadialGradient(W/2,H*.45,H*.3,W/2,H*.45,H*.85);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,8,20,.38)');v.fillStyle=g;v.fillRect(0,0,W,H);return VIG;}
+let VIG=null,VIGS=null,VIGH=0,LIMG=null,DARKG=null,BOBG=null,DUELG=null;
+function vignette(){if(VIG&&VIGH===H)return VIG;VIGH=H;VIG=document.createElement('canvas');VIG.width=W;VIG.height=Math.ceil(H);const v=VIG.getContext('2d');const g=v.createRadialGradient(W/2,H*.45,H*.3,W/2,H*.45,H*.85);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,8,20,.5)');v.fillStyle=g;v.fillRect(0,0,W,H);const l=v.createLinearGradient(0,0,0,H);l.addColorStop(0,'rgba(0,8,20,0)');l.addColorStop(.6,'rgba(0,8,20,0)');l.addColorStop(1,'rgba(0,8,20,.28)');v.fillStyle=l;v.fillRect(0,0,W,H);const sd=v.createLinearGradient(0,0,W,0);sd.addColorStop(0,'rgba(0,8,20,.3)');sd.addColorStop(.14,'rgba(0,8,20,0)');sd.addColorStop(.86,'rgba(0,8,20,0)');sd.addColorStop(1,'rgba(0,8,20,.3)');v.fillStyle=sd;v.fillRect(0,0,W,H);VIGS=slices({cv:VIG,x:0,y:0,w:W,h:VIG.height,r:1});return VIG;}
+// a vinheta é transparente no meio da tela: só os trechos escuros são compostos (era a maior conta do quadro sem GPU)
+function drawVig(c){vignette();for(const q of VIGS)c.drawImage(q.cv,q.sx,q.sy,q.sw,q.sh,q.x,q.y,q.w,q.h);}
 const LINEC=['rgba(255,255,255,.92)','#ffe98a','#8fe9ff'],SCNC=new Map();
 function sceneC(sc){let o=SCNC.get(sc);if(!o){o={foam:mix(sc.water[0],'#ffffff',.3),front:mix(sc.water[0],sc.water[1],.06),wallMix:mix(sc.wall,sc.water[1],.45)};SCNC.set(sc,o);}return o;}
 /* Lote 8: textos flutuantes não sobem para trás do painel de profundidade (painel até y=118 e rótulos até ~158) */
@@ -997,7 +1063,7 @@ function draw(){
   else{const g=c.createLinearGradient(0,Math.max(0,sy),0,H);g.addColorStop(0,wmix(d0));g.addColorStop(1,wmix(d1));c.fillStyle=g;c.fillRect(-12,Math.max(-12,sy),W+24,H+24);}
   drawUnder(c,sc,cam,sy,t);
   c.textAlign='left';c.font=depthFont();
-  for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.1)';c.fillRect(34,y,W-68,1);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
+  for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.22)';c.fillRect(34,y,18,1.5);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
   {const y=G.maxPx-cam;if(y<H+20){if(!LIMG){LIMG=c.createLinearGradient(0,0,0,60);LIMG.addColorStop(0,'rgba(0,0,0,.15)');LIMG.addColorStop(1,'rgba(0,0,0,.6)');}c.save();c.translate(0,y);c.fillStyle=LIMG;c.fillRect(0,0,W,H);c.restore();c.textAlign='center';txt(c,'LIMITE DA VARA',W/2,y+22,14,'#ffd23f','rgba(0,0,0,.6)');}}
   const dim=G.phase==='down'&&!canBite(); // peixes que não podem ser pegos agora passam esmaecidos
   for(const e of G.ents){if(e.dead)continue;const y=eY(e)-cam;if(y<-80||y>H+80||y<sy+24)continue;
@@ -1011,6 +1077,7 @@ function draw(){
     c.restore();}
   const dm=(d0+d1)/2,da=Math.min(sc.id==='abismo'?.72:.62,Math.max(0,(dm-(sc.id==='abismo'?20:55))/260));
   if(da>0.01){const cx=cast?G.hx:W/2,cy=cast?G.hy-cam:H/2,dg=DARKG||(DARKG=(()=>{const g=c.createRadialGradient(0,0,60,0,0,330);g.addColorStop(0,'rgba(0,4,18,0)');g.addColorStop(1,'rgba(0,4,18,1)');return g;})());c.save();c.translate(cx,cy);c.globalAlpha*=da;c.fillStyle=dg;c.fillRect(-12-cx,-12-cy,W+24,H+24);c.restore();}
+  drawNear(c,sc,cam,Math.max(sy+26,-16),t);
   if(sy>-110){
     drawSky(c,sy,t);
     c.fillStyle=sceneC(sc).foam;c.beginPath();c.moveTo(0,sy+14);for(let x=0;x<=W;x+=10)c.lineTo(x,sy-4+Math.sin(t*1.6+x*.045)*3);c.lineTo(W,sy+14);c.closePath();c.fill();
@@ -1041,7 +1108,7 @@ function draw(){
   c.textAlign='center';
   for(const f of G.floats){if(f.scr&&G.duel)continue;c.globalAlpha=Math.max(0,Math.min(1,f.life*1.6));let y=f.scr?f.y+TOPU:f.y-cam;if(cast)y=Math.max(y,FLOAT_TOP+TOPU+f.size);txt(c,f.text,f.x,y,fz(f.size),f.color,'rgba(0,20,35,.75)');}
   c.globalAlpha=1;c.restore();
-  c.drawImage(vignette(),0,0,W,H);
+  drawVig(c);
   if(G.flash>0){c.fillStyle='rgba(255,255,255,'+Math.min(.5,G.flash)+')';c.fillRect(0,0,W,H);}
   for(const k of CO){if(k.t<0)continue;const p=k.t/k.d,e=p*p,x=k.x+(34-k.x)*e+k.ox*Math.sin(p*Math.PI)*.5,y=k.y+(27-k.y)*e-70*Math.sin(p*Math.PI);drawCoin(c,x,y,8);}
   if(G.tutPause){c.fillStyle='rgba(0,12,24,.42)';c.fillRect(0,0,W,H);const hy2=G.hy-cam,p=(G.rt%1.3)/1.3;c.textAlign='center';
@@ -1340,7 +1407,7 @@ let lastT=0,fpsAcc=0,fpsN=0,fxLevel=0;
 function fpsGuard(raw){if(!(raw>0&&raw<=.1&&WATER.ok&&!paused&&!adOn))return;fpsAcc+=raw;fpsN++;if(fpsN>=180){const avg=fpsAcc/fpsN;fpsAcc=0;fpsN=0;if(avg>1/45){fxLevel++;if(fxLevel===1)WATER.setQuality(.36);else{lowfxAuto=true;resize();banner('<b>Gráficos leves ativados</b>Para o jogo rodar liso neste aparelho. Dá para mudar em Ajustes.',4200);}}}}
 function frame(ts){
   if(window.__simMode){requestAnimationFrame(frame);return;}
-  const raw=lastT?(ts-lastT)/1000:0,dt=Math.min(.05,raw);lastT=ts;
+  const raw=lastT?(ts-lastT)/1000:0,dt=Math.max(0,Math.min(.05,raw));lastT=ts;
   // guarda de desempenho: se a média cair abaixo de ~45 fps, primeiro reduz a resolução da água e depois desliga o shader.
   // ENG-8: só mede quadros contínuos (um quadro >100 ms é aba voltando, anúncio, GC longo) e o desligamento vale só para
   // esta sessão (lowfxAuto em memória): não grava S.cfg.lowfx, que continua sendo só a escolha do jogador.
