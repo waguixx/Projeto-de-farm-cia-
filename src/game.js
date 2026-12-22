@@ -313,7 +313,9 @@ function genEnts(seeded){
   const legOk=depthMax()>=sc.leg.min+5,legForce=legOk&&!seeded&&(S.legDry||0)>=9;
   if(legOk&&(legForce||R()<(ev('chefe')?.12:.06))){const y=(legForce?sc.leg.min+2+R()*Math.min(20,depthMax()-sc.leg.min-5):sc.leg.min+R()*(depthMax()-sc.leg.min-3))*PPM;
     out.push({kind:'fish',def:sc.leg,legend:true,gold:false,val:Math.round(sc.leg.val*(ev('chefe')?1.5:1)),x:W/2,y,vx:(R()<.5?-1:1)*110,base:110,shy:false,r:30,ph:0,z:1});}
-  if(!S.tut2&&S.casts===0){const def=sc.fish[0];out.push({kind:'fish',def,gold:true,val:def.val*5,x:TIPX+70,y:470,vx:22,base:22,shy:false,r:12,ph:1,z:1.1});}
+  // 1º lançamento de um save novo (V2): o dourado nada devagar para o meio, logo depois do perigo do tutorial (o tutorial manda arrastar
+  // para a direita), em vez de fugir pela borda. Save antigo já tem tut2 e não muda nada.
+  if(!S.tut2&&S.casts===0){const def=sc.fish[0];out.push({kind:'fish',def,gold:true,val:def.val*5,x:TIPX+46,y:430,vx:-10,base:10,shy:false,r:14,ph:1,z:1.25});}
   for(const e of out)e.face=e.vx>=0?1:-1;
   G.ents=out.map(ent);
 }
@@ -823,7 +825,8 @@ function drawBoat(c,x,y,t,sk,cast,rodc,tier){
 function boatFront(c,sk,cast,rodc,tier,ol){
   if(tier>=2){c.strokeStyle=ol;c.lineWidth=2.5;const ug=c.createLinearGradient(0,-72,0,-56);ug.addColorStop(0,'#ffffff');ug.addColorStop(1,'#d5e1e8');c.fillStyle=ug;rr(c,-40,-72,24,16,4);c.fill();c.stroke();c.fillStyle='#7fd6ff';rr(c,-36,-68,16,7,2);c.fill();c.fillStyle=sk.hull;rr(c,-43,-78,30,7,3);c.fill();c.stroke();}
   const cg=c.createLinearGradient(-38,0,0,0);cg.addColorStop(0,'#ffffff');cg.addColorStop(1,'#d3dfe6');
-  c.lineWidth=2.5;c.strokeStyle=ol;c.fillStyle=cg;rr(c,-38,-50,38,30,6);c.fill();c.stroke();
+  c.lineWidth=2.5;c.strokeStyle=ol;c.fillStyle=cg;rr(c,-38,-50,38,30,6);c.fill();
+  c.save();c.clip();c.fillStyle='rgba(20,40,80,.22)';c.fillRect(-12,-52,14,34);c.fillStyle='rgba(255,255,255,.75)';c.fillRect(-38,-50,3.5,30);c.restore();c.stroke(); // V2: luz da esquerda, sombra à direita
   c.fillStyle='rgba(0,0,0,.12)';c.fillRect(-36,-48,34,4);
   const rg=c.createLinearGradient(0,-57,0,-48);rg.addColorStop(0,shade(sk.hull,.2));rg.addColorStop(1,shade(sk.hull,-.15));c.fillStyle=rg;rr(c,-42,-57,46,9,4);c.fill();c.stroke();
   c.strokeStyle='rgba(255,255,255,.45)';c.lineWidth=1.5;c.beginPath();c.moveTo(-38,-55);c.lineTo(0,-55);c.stroke();
@@ -843,8 +846,10 @@ function boatFront(c,sk,cast,rodc,tier,ol){
   const hgr=c.createLinearGradient(0,-18,0,12);hgr.addColorStop(0,shade(sk.hull,.12));hgr.addColorStop(.5,sk.hull);hgr.addColorStop(1,shade(sk.hull,-.38));
   hull();c.fillStyle=hgr;c.fill();
   c.save();hull();c.clip();c.strokeStyle='rgba(0,0,0,.15)';c.lineWidth=1.5;c.beginPath();c.moveTo(-51,-7);c.lineTo(57,-7);c.moveTo(-46,2);c.lineTo(50,2);c.stroke();
+  c.fillStyle='rgba(0,10,30,.24)';c.fillRect(-60,-18,124,5);c.fillStyle='rgba(0,10,30,.26)';c.fillRect(-60,3,124,10); // V2: sombra do friso e da linha d'água
   const sh=c.createLinearGradient(-55,0,61,0);sh.addColorStop(0,'rgba(0,0,0,.18)');sh.addColorStop(.35,'rgba(255,255,255,.12)');sh.addColorStop(.55,'rgba(255,255,255,0)');sh.addColorStop(1,'rgba(0,0,0,.2)');c.fillStyle=sh;c.fillRect(-60,-20,124,34);c.restore();
   hull();c.strokeStyle=ol;c.lineWidth=2.5;c.stroke();
+  c.strokeStyle='rgba(255,250,225,.7)';c.lineWidth=1.6;c.beginPath();c.moveTo(-51.5,-15);c.quadraticCurveTo(-49.5,3,-38,7.5);c.stroke(); // V2: luz de borda na proa
   c.strokeStyle=ol;c.lineWidth=2;for(const px of[-22,0]){const pg=c.createRadialGradient(px-1.5,-6.5,.5,px,-5,4.5);pg.addColorStop(0,'#ffffff');pg.addColorStop(1,'#7cc6ee');c.fillStyle=pg;c.beginPath();c.arc(px,-5,4.2,0,7);c.fill();c.stroke();}
   const tg=c.createLinearGradient(0,-23,0,-15);tg.addColorStop(0,shade(sk.trim,.3));tg.addColorStop(1,shade(sk.trim,-.18));c.fillStyle=tg;rr(c,-58,-23,122,8,4);c.fill();c.stroke();
   c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=1.3;c.beginPath();c.moveTo(-54,-21.5);c.lineTo(60,-21.5);c.stroke();
