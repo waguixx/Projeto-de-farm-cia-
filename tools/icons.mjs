@@ -29,7 +29,12 @@ for (const [file, size, pad, rounded] of [
     const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
     if (rounded) { rr(0, 0, 512, 512, 112); c.clip(); }
     const g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#5fe0f0'); g.addColorStop(.45, '#1a9fd0'); g.addColorStop(1, '#06305a'); c.fillStyle = g; c.fillRect(0, 0, 512, 512);
-    c.save(); c.globalAlpha = .13; c.fillStyle = '#fff'; for (let i = 0; i < 5; i++) { const x = i * 130 - 40; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 70, 0); c.lineTo(x - 120, 512); c.lineTo(x - 250, 512); c.closePath(); c.fill(); } c.restore();
+    // Visual V3: raios de luz saindo do canto de cima (a superfície), em leque, mais fortes em cima e sumindo no fundo
+    { const ray = c.createLinearGradient(0, 0, 0, 512); ray.addColorStop(0, 'rgba(255,255,240,.42)'); ray.addColorStop(.55, 'rgba(255,255,240,.12)'); ray.addColorStop(1, 'rgba(255,255,240,0)');
+      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = ray; const ox = 330, oy = -90;
+      for (const [a, w] of [[-.62, .07], [-.42, .1], [-.2, .06], [.02, .12], [.24, .07], [.44, .09], [.66, .05]]) { c.beginPath(); c.moveTo(ox, oy); c.lineTo(ox + Math.sin(a - w) * 900, oy + Math.cos(a - w) * 900); c.lineTo(ox + Math.sin(a + w) * 900, oy + Math.cos(a + w) * 900); c.closePath(); c.fill(); }
+      c.restore();
+      const vg = c.createRadialGradient(256, 230, 120, 256, 256, 380); vg.addColorStop(0, 'rgba(2,20,45,0)'); vg.addColorStop(1, 'rgba(2,20,45,.45)'); c.fillStyle = vg; c.fillRect(0, 0, 512, 512); }
     const k = 1 - pad * 2; c.translate(256, 256); c.scale(k, k); c.translate(-256, -256);
     const halo = c.createRadialGradient(256, 290, 20, 256, 290, 250); halo.addColorStop(0, 'rgba(255,240,170,.75)'); halo.addColorStop(1, 'rgba(255,240,170,0)'); c.fillStyle = halo; c.fillRect(0, 0, 512, 512);
     // linha e anzol
@@ -39,7 +44,20 @@ for (const [file, size, pad, rounded] of [
     c.fillStyle = '#e53935'; c.strokeStyle = '#0b3a4a'; c.lineWidth = 6; c.beginPath(); c.arc(372, 146, 17, 0, 7); c.fill(); c.stroke();
     // peixe dourado do jogo: sprite gerado já na resolução final (escala 7,4 x tamanho do ícone)
     const FS = 7.4; p.fishRes = Math.ceil(FS * S * k * 1.5);
-    const def = p.SCENES[0].fish.find(f => f.id === 'tucunare'); c.save(); c.translate(236, 322); c.rotate(-.32); c.scale(FS, FS); p.drawFish(c, def, true, .35, false); c.restore();
+    const def = p.SCENES[0].fish.find(f => f.id === 'tucunare');
+    // Visual V3: o peixe vai para uma camada própria (contorno único: o do próprio sprite; a luz de borda deslocada saiu porque
+    // duplicava o contorno na barbatana e no rabo) e o anzol volta por cima do brilho dele.
+    const M = c.getTransform(), off = () => { const o = document.createElement('canvas'); o.width = o.height = size; return o; };
+    const fc = off(), fx = fc.getContext('2d'); fx.setTransform(M); fx.translate(236, 322); fx.rotate(-.32); fx.scale(FS, FS); p.drawFish(fx, def, true, .35, false);
+    // silhueta sem o brilho do dourado (o brilho é semitransparente e viraria uma faixa clara em volta)
+    const sc = off(), sx = sc.getContext('2d'); sx.setTransform(M); sx.translate(236, 322); sx.rotate(-.32); sx.scale(FS, FS); p.drawFish(sx, def, false, .35, false);
+    { const d = sx.getImageData(0, 0, size, size), D = d.data; for (let i = 3; i < D.length; i += 4) D[i] = D[i] > 230 ? 255 : 0; sx.putImageData(d, 0, 0); } // só o corpo opaco
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(fc, 0, 0);
+    // o anzol volta por cima do brilho do peixe (só onde o corpo opaco não o cobre), para não sair esmaecido
+    const hk = off(), hx = hk.getContext('2d'); hx.setTransform(M); hx.lineCap = 'round';
+    for (const [col, lw] of [['#0b3a4a', 30], ['#eef3f6', 16]]) { hx.strokeStyle = col; hx.lineWidth = lw; hx.beginPath(); hx.moveTo(372, 150); hx.lineTo(372, 205); hx.arc(340, 205, 32, 0, Math.PI * .95); hx.stroke(); }
+    hx.fillStyle = '#e53935'; hx.strokeStyle = '#0b3a4a'; hx.lineWidth = 6; hx.beginPath(); hx.arc(372, 146, 17, 0, 7); hx.fill(); hx.stroke();
+    hx.setTransform(1, 0, 0, 1, 0, 0); hx.globalCompositeOperation = 'destination-out'; hx.drawImage(sc, 0, 0); c.drawImage(hk, 0, 0); c.restore();
     c.fillStyle = 'rgba(255,255,255,.5)'; for (const [x, y, r] of [[86, 150, 16], [120, 104, 9], [430, 380, 13], [405, 430, 7], [70, 420, 10]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
     return cv.toDataURL('image/png');
   }, { size, pad, rounded });

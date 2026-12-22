@@ -365,29 +365,37 @@ function finish(){
 }
 /* ---- Tela de resultado: peixes pescados, contagem de moedas, recordes e botões ---- */
 let resOn=false,resData=null,resTimer=0;
-function fishCanvas(def,gold,sil){const cn=document.createElement('canvas');cn.width=168;cn.height=112;const x=cn.getContext('2d');x.setTransform(2,0,0,2,0,0);x.translate(def.junk?42:40,30);const k=Math.min(1,56/def.w,25/def.h);x.scale(k,k);drawFish(x,def,gold,0,sil);return cn;}
-function resCount(from,to){clearInterval(resTimer);const t0=performance.now(),dur=window.__simMode?0:Math.min(1300,520+resData.list.length*70),el=$('resval');let k=0;
+// V3: peixe ocupa o cartão (antes ficava miúdo no meio) e o canvas é 3x para não borrar no cartão maior
+function fishCanvas(def,gold,sil){const cn=document.createElement('canvas');cn.width=252;cn.height=168;const x=cn.getContext('2d');x.setTransform(3,0,0,3,0,0);x.translate(def.junk?42:41,29);const k=Math.min(1.6,68/def.w,36/def.h);x.scale(k,k);drawFish(x,def,gold,0,sil);return cn;}
+function resCount(from,to){clearInterval(resTimer);const t0=performance.now(),dur=window.__simMode?0:Math.min(1300,520+resData.list.length*70),el=$('resval'),box=el.parentNode;let k=0;box.classList.toggle('counting',dur>0);
   const stepf=()=>{const p=dur?Math.min(1,(performance.now()-t0)/dur):1,e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);
     if(p<1){if(k++%2===0)snd('count',Math.floor(e*22));}
-    else{clearInterval(resTimer);resTimer=0;el.textContent=fmt(to);el.classList.add('bump');setTimeout(()=>el.classList.remove('bump'),170);if(resData)snd(resData.rec||resData.leg?'record':'coin',3);}};
+    else{clearInterval(resTimer);resTimer=0;el.textContent=fmt(to);box.classList.remove('counting');el.classList.add('bump');setTimeout(()=>el.classList.remove('bump'),220);if(resData)snd(resData.rec||resData.leg?'record':'coin',3);}};
   resTimer=setInterval(stepf,33);stepf();}
 function showResult(r){resData=r;resOn=true;const n=r.list.length;
   const T=$('restitle');T.textContent=r.leg?'CHEFÃO CAPTURADO!':r.rec?'NOVO RECORDE!':n>=cap()?'ANZOL CHEIO!':'BOA PESCARIA!';T.className=r.leg||r.rec?'gold':'';
-  const fl=$('resfish');fl.innerHTML='';
+  const fl=$('resfish');fl.innerHTML='';fl.className=n<=3?'n3':n<=6?'n6':''; // V3: poucos peixes = cartões grandes
   r.list.slice(0,12).forEach((f,i)=>{const d=document.createElement('div');d.className='rf'+(f.legend?' l':f.gold?' g':'');d.style.animationDelay=(120+i*55)+'ms';d.appendChild(fishCanvas(f.def,f.gold,false));fl.appendChild(d);});
   if(n>12){const d=document.createElement('div');d.className='rf more';d.textContent='+'+(n-12);fl.appendChild(d);}
   $('reschips').innerHTML=['<span class="chip">'+n+' captura'+(n>1?'s':'')+'</span>','<span class="chip">'+r.depth+' m</span>',r.combo>1?'<span class="chip c">combo x'+r.combo+'</span>':''].join('');
   const m=[];if(r.daily)m.push('<b>'+r.daily+'</b>');if(r.news.length)m.push('<b>Novo no álbum:</b> '+r.news.join(', '));r.msgs.forEach(x=>m.push(x));
   $('resmsgs').innerHTML=m.join('<br>');
-  const db=$('resdbl');db.style.display=r.dbl?'':'none';db.textContent=(S.noads?'Dobrar grátis +':'▶ Vídeo: dobrar +')+fmt(r.total);if(r.dbl)S.lastDbl=S.casts;
+  const db=$('resdbl');db.style.display=r.dbl?'':'none';db.textContent=(S.noads?'Dobrar\u00a0grátis':'▶\u00a0Vídeo:\u00a0dobrar')+' +'+fmt(r.total).replace(/ /g,'\u00a0');if(r.dbl)S.lastDbl=S.casts;
   $('resshare').style.display=r.share?'':'none';
   // funil do Sem Anúncios (sem janela): depois do 2º anúncio entre partidas, uma linha discreta que abre a loja
   const na=$('resnoads');na.style.display=noadsLine()?'':'none';na.textContent='Jogar sem anúncios – '+price('noads','R$ 12,90');
-  $('result').classList.add('on');resCount(0,r.total);
+  $('result').classList.add('on');$('result').classList.toggle('gold',!!(r.rec||r.leg));confetti(r.rec||r.leg?26:16);resCount(0,r.total);
 }
+/* V3: confete leve. Só elementos com animação de transform/opacity (o compositor faz o trabalho), some sozinho em 2,8 s.
+   Desligado com "tremer a tela" desligado ou movimento reduzido. Posições por hash: o print sai igual sempre. */
+let confT=0;
+function confetti(n){const box=$('resconf');clearTimeout(confT);box.innerHTML='';if(!shakeOn())return;
+  const cols=['#ffd23f','#ff5a6e','#5ef0a0','#7fd6ff','#ffffff','#ff9f43','#c77dff'];let h='';
+  for(let i=0;i<n;i++){const a=hash(i+1.3),b=hash(i+7.7),c=hash(i+19.1);h+='<i style="left:'+(3+a*92).toFixed(1)+'%;top:'+(28+b*66).toFixed(1)+'%;background:'+cols[i%cols.length]+';animation-delay:'+Math.round(c*380)+'ms;--x:'+Math.round((a-.5)*90)+'px;--r:'+Math.round(240+c*480)+'deg'+(i%3?'':';border-radius:50%;width:8px;height:8px')+'"></i>';}
+  box.innerHTML=h;confT=setTimeout(()=>{box.innerHTML='';},2800);}
 function closeResult(noInter){if(!resOn)return;
   if(resTimer&&!window.__simMode){clearInterval(resTimer);resTimer=0;$('resval').textContent=fmt(resData.total*(resData.doubled?2:1));snd('coin',3);return;}
-  clearInterval(resTimer);resTimer=0;resOn=false;$('result').classList.remove('on');const r=resData,leg=r&&r.leg;resData=null;
+  clearInterval(resTimer);resTimer=0;resOn=false;$('result').classList.remove('on');clearTimeout(confT);$('resconf').innerHTML='';const r=resData,leg=r&&r.leg;resData=null;
   if(noInter!==true)maybeInter(r);
   if(leg&&legCard)setTimeout(()=>{if(G.phase==='idle'&&!adOn&&!panel&&!resOn)openPanel('legend');},260);}
 function lineCut(){
