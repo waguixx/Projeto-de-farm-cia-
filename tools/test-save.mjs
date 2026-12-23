@@ -104,11 +104,11 @@ await run('bolsa de vídeos: Sem Anúncios', { ...v1, noads: true, chestAt: Date
 });
 await run('bolsa de vídeos: com vídeo de teste', { ...v1, chestAt: Date.now() + 3600e3, adbag: { d: hoje(), n: 6 } }, async p => {
   const c0 = await p.evaluate(() => __pesca.S.coins);
-  await p.evaluate(() => __pesca.openPanel('gift')); await forcar(p, 'chestad'); await p.waitForTimeout(3600);
+  await p.evaluate(() => __pesca.openPanel('gift')); await forcar(p, 'chestad'); await p.waitForFunction(() => document.getElementById('ad').style.display !== 'flex', null, { timeout: 15000 });
   check('7º vídeo do dia sem Sem Anúncios não paga', await p.evaluate(c => __pesca.S.coins - c < 100 && document.getElementById('ad').style.display !== 'flex', c0));
   await p.evaluate(() => { __pesca.S.adbag = { d: '2020-1-1', n: 6 }; __pesca.openPanel('gift'); });
   check('dia novo: bolsa volta a 6', await p.evaluate(() => __pesca.adLeft() === 6 && /Vídeo: abrir já \(6 hoje\)/.test(document.getElementById('mbody').innerHTML)));
-  await forcar(p, 'chestad'); await p.waitForTimeout(3600);
+  await forcar(p, 'chestad'); await p.waitForFunction(c => __pesca.S.coins - c >= 150 && __pesca.S.adbag.n === 1 && document.getElementById('ad').style.display !== 'flex', c0, { timeout: 15000 }).catch(() => {});
   check('vídeo de teste assistido paga o baú e conta na bolsa', await p.evaluate(c => __pesca.S.coins - c >= 150 && __pesca.S.adbag.n === 1, c0));
 });
 await run('bolsa de vídeos: relógio alterado', { ...v1, noads: true, ach: semConquistas, last: Date.now() + 5 * 864e5, maxT: Date.now() + 5 * 864e5, chestAt: 0 }, async p => {
@@ -249,8 +249,8 @@ await run('reduzir movimento do aparelho', v1, async p => {
   });
 }
 await run('números em pt-BR', v1, async p => {
-  const r = await p.evaluate(() => { const f = __pesca.fmt; return [f(9999), f(18000), f(250000), f(52e6), f(1.2e9), f(3e12)]; });
-  check('fmt: vírgula e mil/mi/bi/tri', JSON.stringify(r) === JSON.stringify(['9999', '18,0\u00a0mil', '250\u00a0mil', '52,0\u00a0mi', '1,2\u00a0bi', '3,0\u00a0tri']), JSON.stringify(r));
+  const r = await p.evaluate(() => { const f = __pesca.fmt; return [f(9999), f(18000), f(250000), f(52e6), f(1.2e9), f(3e12), f(999), f(1000), f(2719.9)]; });
+  check('fmt: vírgula, ponto de milhar de 1.000 a 9.999 e mil/mi/bi/tri', JSON.stringify(r) === JSON.stringify(['9.999', '18,0\u00a0mil', '250\u00a0mil', '52,0\u00a0mi', '1,2\u00a0bi', '3,0\u00a0tri', '999', '1.000', '2.719']), JSON.stringify(r));
 });
 await run('aviso de conquista com resultado aberto', v1, async p => {
   await p.evaluate(() => { const p = __pesca; p.startCast(); p.G.caught = [{ def: p.SCENES[0].fish[0], gold: false, val: 10 }]; p.finish(); p.toast('Conquista: teste', '+1 moeda', 'trophy'); });
@@ -471,10 +471,10 @@ await run('botão Voltar do Android', v1, async p => {
   check('Voltar: fecha o painel', await p.evaluate(() => !__pesca.panel && !document.getElementById('modal').classList.contains('on')));
   await p.evaluate(() => __pesca.startCast()); await p.waitForTimeout(400); await p.evaluate(() => window.__back());
   check('Voltar: pausa a pescaria', await p.evaluate(() => __pesca.paused && document.getElementById('pause').style.display === 'flex'));
-  await p.evaluate(() => { document.getElementById('pause').click(); const P = __pesca; P.G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.finish(); }); await p.waitForTimeout(300);
-  check('Voltar: resultado aberto', await p.evaluate(() => __pesca.resOn));
-  await p.evaluate(() => window.__back()); // 1º Voltar: como o OK, pula a contagem das moedas
-  await p.evaluate(() => window.__back()); check('Voltar: fecha o resultado (como o botão OK)', await p.evaluate(() => !__pesca.resOn));
+  await p.evaluate(() => { document.getElementById('pause').click(); const P = __pesca; P.G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.finish(); });
+  check('Voltar: resultado aberto', await p.waitForFunction(() => __pesca.resOn, null, { timeout: 5000 }).then(() => true, () => false));
+  await p.evaluate(() => window.__back()); // 1º Voltar: como o OK, pula a contagem das moedas (ou fecha, se ela já acabou)
+  await p.evaluate(() => { if (__pesca.resOn) window.__back(); }); check('Voltar: fecha o resultado (como o botão OK)', await p.evaluate(() => !__pesca.resOn));
   await p.waitForTimeout(400);
   check('Voltar: não fecha o app com algo aberto', !(await log(p)).includes('exitApp'));
   await p.evaluate(() => { __pesca.closePanel(); window.__back(); });
@@ -570,7 +570,59 @@ await run('intersticial: save inválido', { ...v1, d0: 'ontem', inter: { d: 5, n
     const r = await p.evaluate(async () => { const q = __pesca; q.INTER_AD.show = () => { window.__shown++; return Promise.resolve(false); }; q.maybeInter({}); await new Promise(f => setTimeout(f, 30)); const w = q.interWhy({}); return { shown: window.__shown, n: q.S.inter.n, adOn: q.adOn, w }; });
     check('intersticial: falhou, o jogo segue sem nova tentativa', r.shown === 1 && r.n === 0 && !r.adOn && r.w === 'lancamentos', JSON.stringify(r));
   });
+  // Tribunal 2026-12-23 (QA-2): o Voltar do Android no resultado nunca mostra o intersticial (é saída, não "Continuar")
+  await run('Voltar no resultado: sem intersticial', base, async p => {
+    await prep(p);
+    const a = await p.evaluate(async R => { const q = __pesca; q.showResult(R); window.__back(); if (q.resOn) window.__back(); await new Promise(f => setTimeout(f, 50)); return { shown: window.__shown, resOn: q.resOn, why: q.interWhy({}) }; }, R);
+    check('Voltar fecha o resultado sem intersticial e sem gastar a vez', !a.resOn && a.shown === 0 && a.why === '', JSON.stringify(a));
+    await p.evaluate(R => { const q = __pesca; q.showResult(R); q.closeResult(); q.closeResult(); }, R);
+    check('controle: o Continuar do mesmo resultado mostra o intersticial', await p.waitForFunction(() => window.__shown === 1, null, { timeout: 5000 }).then(() => true, () => false));
+  }, nativo({ loja: false }));
 }
+// Tribunal 2026-12-23, Lote A: regressões de fluxo e de tela
+await run('toque duplo em Continuar', v1, async p => {
+  await p.evaluate(() => { const P = __pesca; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.startCast(); P.G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.finish(); });
+  await p.waitForFunction(() => __pesca.resOn);
+  await p.evaluate(() => __pesca.closeResult()); // pula a contagem: o resultado fica esperando o Continuar
+  const c = await centro(p, '#resok');
+  await p.mouse.click(c.x, c.y); await p.waitForTimeout(80); await p.mouse.click(195, 520);
+  check('toque duplo em Continuar: fecha o resultado e não lança a linha', await p.evaluate(() => !__pesca.resOn && __pesca.G.phase === 'idle'), await p.evaluate(() => __pesca.G.phase));
+  await p.waitForTimeout(350); await p.mouse.click(195, 520); // passou a trava de 300 ms
+  check('depois do Continuar, um toque normal lança a linha', await p.evaluate(() => __pesca.G.phase !== 'idle'));
+});
+await run('chefão vencido com o anzol cheio', { ...v1, scene: 0, up: { ...v1.up, hook: 1 }, tutDc: 3 }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca, G = P.G; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.startCast();
+    const def = P.SCENES[0].fish[0]; G.caught.push({ def, gold: false, val: 1 }, { def, gold: false, val: 1 }); G.dcMsg = true;
+    const s = P.SCENES[0], e = { kind: 'fish', def: s.leg, legend: true, gold: false, val: 10, x: G.hx, y: G.hy + 30, vx: 0, base: 110, r: 30, ph: 0, z: 1, face: 1 }; G.ents.push(e); P.startDuel(e);
+    const o = { cap: P.cap(), dc: P.downCap(), antes: G.phase }; let n = 0; while (G.duel && n++ < 200) P.duelTap(); o.caught = G.caught.length; o.phase = G.phase; return o; });
+  check('chefão vencido como 3º peixe do anzol de 3: sobe na hora', r.cap === 3 && r.dc === 2 && r.antes === 'down' && r.caught === 3 && r.phase === 'up', JSON.stringify(r));
+});
+await run('aposentar com a Pesca do Dia escolhida', { ...v1, scene: 2, unlocked: [true, true, true, false], earned: 5e7, daily: { day: hoje(), tries: 0, best: 0 } }, async p => {
+  const r = await p.evaluate(() => { const P = __pesca, G = P.G; document.getElementById('splash').style.display = 'none'; P.closePanel(); G.mode = 'daily';
+    const o = { g: P.pearlGain() }; P.doPrestige(); o.mode = G.mode; o.scene = P.S.scene;
+    P.startCast(); G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.finish(); o.tries = P.S.daily.tries; return o; });
+  check('aposentar zera o modo: o 1º lance no Rio não conta como tentativa da Pesca do Dia', r.g >= 1 && r.mode === null && r.scene === 0 && r.tries === 0, JSON.stringify(r));
+});
+await run('telas do Lote A', { ...v1, coins: 1234, scene: 0, unlocked: [true, false, false, false] }, async p => {
+  const ns = await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.closePanel(); __pesca.S.coins = 1234; __pesca.updateHud(); const e = document.getElementById('nextsea'); return { txt: e.textContent, vis: getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden', w: document.getElementById('nsbar').style.width }; });
+  check('barra do próximo mar no barco parado', ns.vis && ns.txt === 'Próximo mar: 1.234 / 12,5\u00a0mil' && ns.w === '9%', JSON.stringify(ns));
+  await p.evaluate(() => __pesca.startCast());
+  check('barra do próximo mar some na pescaria', await p.evaluate(() => getComputedStyle(document.getElementById('nextsea')).visibility === 'hidden'));
+  await p.evaluate(() => { const P = __pesca; P.S.unlocked = [true, true, true, true]; P.updateHud(); });
+  check('barra do próximo mar some com todos os mares liberados', await p.evaluate(() => getComputedStyle(document.getElementById('nextsea')).display === 'none'));
+  const pop = await p.evaluate(() => { const P = __pesca; window.__simMode = true; P.G.pop = { text: 'A DENTADURA DO VOVÔ!', life: 1.3, col: '#fff' }; P.draw(); const mx = P.G.pop.mx; P.S.unlocked = [true, false, false, false]; P.finish(); P.closeResult(); P.closeResult(); window.__simMode = false; return mx; });
+  check('aviso grande encolhe para caber na tela (antes começava em 54)', pop >= 12 && pop < 54, String(pop));
+  await p.evaluate(() => { __pesca.openPanel('missions'); document.getElementById('mbody').scrollTop = 300; __pesca.closePanel(); __pesca.openPanel('scenes'); });
+  const sc = await p.evaluate(() => ({ top: document.getElementById('mbody').scrollTop, bg: getComputedStyle(document.querySelector('#mbody [data-act="prest"]')).backgroundImage, dis: document.querySelector('#mbody [data-act="prest"]').disabled }));
+  check('painel abre do topo depois de rolar outro', sc.top === 0, JSON.stringify(sc));
+  check('Aposentar desabilitado fica cinza (não roxo)', sc.dis && /228, 234, 237/.test(sc.bg), sc.bg);
+  await p.evaluate(() => __pesca.openPanel('coins'));
+  check('Sem Anúncios sem "mesmo limite diário"', await p.evaluate(() => !/mesmo limite/.test(document.getElementById('mbody').textContent)));
+  await p.evaluate(() => __pesca.openPanel('gift'));
+  check('web: bônus diário avisa que os vídeos estão em modo teste', await p.evaluate(() => /vídeos estão em modo teste/.test(document.getElementById('mbody').textContent)));
+  const { readFileSync } = await import('node:fs');
+  check('nenhuma marca real nos textos do jogo (WhatsApp)', !/whatsapp/i.test(readFileSync('src/game.js', 'utf8')));
+});
 { // trava de release (AR-I1)
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');

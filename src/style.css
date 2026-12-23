@@ -45,7 +45,7 @@ svg{display:block}
 .row .d{font-size:13px;color:#456;font-weight:500;margin-top:2px;line-height:1.3}
 .btn{border:2px solid rgba(255,255,255,.6);border-radius:14px;padding:9px 12px;min-height:44px;background:linear-gradient(#ffe36b,#ffb300 55%,#ff9800);color:#4e2a00;font-size:15px;box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 4px 0 #b86a00,0 6px 10px rgba(0,0,0,.15);white-space:nowrap;text-shadow:0 1px 0 rgba(255,255,255,.4)}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b86a00}
-.btn:disabled{background:linear-gradient(#e4eaed,#c9d3d8);color:#5b6b73;box-shadow:0 4px 0 #a9b6bc;transform:none;text-shadow:none}
+.btn:disabled,.btn.p:disabled{background:linear-gradient(#e4eaed,#c9d3d8);color:#5b6b73;box-shadow:0 4px 0 #a9b6bc;transform:none;text-shadow:none}
 .btn.g{background:linear-gradient(#4fc455,#2a8f30 55%,#237a28);color:#fff;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 4px 0 #17591b,0 6px 10px rgba(0,0,0,.15);text-shadow:0 1px 0 rgba(0,0,0,.45),0 0 2px rgba(0,0,0,.4)}
 .btn.g:disabled{background:linear-gradient(#cfe9d0,#acd5ae);box-shadow:0 4px 0 #94bf96;color:#5b6b73;text-shadow:none}
 .btn.p{background:linear-gradient(#c7a4ff,#8a5cff 55%,#6a3df0);color:#fff;box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 4px 0 #4320a8;text-shadow:0 1px 0 rgba(0,0,0,.25)}
@@ -61,7 +61,7 @@ h3{margin:10px 4px 8px;color:#0b7fa3;font-size:18px}
 .bar i{display:block;height:100%;background:linear-gradient(#94ee96,#2e9e35);border-radius:9px;box-shadow:inset 0 2px 0 rgba(255,255,255,.4)}
 .note{font-size:12px;color:#5f7d8a;font-weight:500;text-align:center;margin:6px 4px 8px;line-height:1.35}
 .warn{background:#fff4d6;border:2px dashed #e0a100;color:#6b4a00;border-radius:14px;padding:8px 10px;font-size:13px;font-weight:500;margin-bottom:10px;line-height:1.35}
-.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0}
 .days div{background:#fff;border-radius:10px;padding:6px 0;text-align:center;font-size:11px;color:#789;box-shadow:0 2px 0 #c6e2ec}
 .days div.ok{background:linear-gradient(#94ee96,#2e9e35);color:#fff}
 .days div.now{outline:3px solid #ffa000}
@@ -93,7 +93,12 @@ textarea{width:100%;border-radius:12px;border:2px solid #cfe6ee;padding:8px;font
 .revbox p{margin:0 0 6px;font-weight:500;font-size:14px}
 
 /* a interface acompanha a escala do canvas em telas muito pequenas ou grandes */
-#hud,#nav,#banner,.sheet,.revbox,.adbox,#splash>*{zoom:var(--s,1)}
+#hud,#nav,#banner,#nextsea,.sheet,.revbox,.adbox,#splash>*{zoom:var(--s,1)}
+/* Tribunal 2026-12-23: meta do próximo mar no barco parado, logo acima da barra de baixo (não pega toque: o toque vai para a água) */
+#nextsea{position:absolute;left:50%;bottom:calc(94px + var(--sab) / var(--s,1));transform:translateX(-50%);display:none;z-index:2;pointer-events:none;min-width:210px;max-width:94%;padding:5px 14px 7px;border-radius:14px;background:rgba(4,26,40,.66);border:2px solid rgba(255,255,255,.3);color:#fff;font-weight:700;font-size:max(13px,var(--f12));text-align:center;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#nextsea .bar{height:7px;margin-top:4px;background:rgba(255,255,255,.2);box-shadow:none}
+#nextsea.ok{border-color:#ffd23f}
+#nextsea.ok .bar i{background:linear-gradient(#ffe36b,#ffb300)}
 
 /* ===== tela de resultado ===== */
 #result{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,18,28,.58);z-index:6}

@@ -159,7 +159,7 @@ const rate=()=>S.up.boat*.6*(1+.35*S.up.motor)*SCENES[S.scene].mult*pm();
 const pearlGain=()=>Math.floor(Math.pow((S.earned||0)/ECO.pearlDiv,ECO.pearlExp));
 /* Lote 8 (QA-6): números em pt-BR, com vírgula e "mil/mi/bi/tri/qua" ("18,0 mil", "52,0 mi"), com espaço que não quebra */
 const dec=(n,d=1)=>n.toFixed(d).replace('.',',');
-function fmt(n){n=Math.floor(n);if(n<1e4)return String(n);const u=['\u00a0mil','\u00a0mi','\u00a0bi','\u00a0tri','\u00a0qua'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return (n<100?dec(n):String(Math.round(n)))+u[i];}
+function fmt(n){n=Math.floor(n);if(n<1e4)return n<1e3?String(n):Math.floor(n/1e3)+'.'+String(n%1e3).padStart(3,'0');const u=['\u00a0mil','\u00a0mi','\u00a0bi','\u00a0tri','\u00a0qua'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return (n<100?dec(n):String(Math.round(n)))+u[i];}
 
 /* ================= SOM E MÚSICA (ver audio.ts) ================= */
 const sfx=(f,d,type,v,slide)=>AUDIO.beep(f,d,type,v,slide);
@@ -332,7 +332,7 @@ function startCast(){
 }
 // Presentes, Desafio e Ajustes só agem parados (G.phase==='idle'); na pescaria só tapavam o topo, de onde vêm os perigos,
 // e engoliam o toque. visibility (e não display) para não mexer no layout do HUD. O botão de moedas fica: é o destino delas.
-function idleBtns(on){for(const k of ['gift','desafio','cfgbtn'])$(k).style.visibility=on?'':'hidden';}
+function idleBtns(on){for(const k of ['gift','desafio','cfgbtn','nextsea'])$(k).style.visibility=on?'':'hidden';}
 function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';G.dive=false;G.diveT=0;snd('reel');}}
 function endCast(total){
   // seca de chefão (Lote 5): conta descidas que podiam ter chefão e não tiveram duelo; a Pesca do Dia não entra
@@ -398,7 +398,7 @@ function confetti(n){const box=$('resconf');clearTimeout(confT);box.innerHTML=''
   box.innerHTML=h;confT=setTimeout(()=>{box.innerHTML='';},2800);}
 function closeResult(noInter){if(!resOn)return;
   if(resTimer&&!window.__simMode){clearInterval(resTimer);resTimer=0;$('resval').textContent=fmt(resData.total*(resData.doubled?2:1));snd('coin',3);return;}
-  clearInterval(resTimer);resTimer=0;resOn=false;$('result').classList.remove('on');clearTimeout(confT);$('resconf').innerHTML='';const r=resData,leg=r&&r.leg;resData=null;
+  clearInterval(resTimer);resTimer=0;resOn=false;closedAt=performance.now();$('result').classList.remove('on');clearTimeout(confT);$('resconf').innerHTML='';const r=resData,leg=r&&r.leg;resData=null;
   if(noInter!==true)maybeInter(r);
   if(leg&&legCard)setTimeout(()=>{if(G.phase==='idle'&&!adOn&&!panel&&!resOn)openPanel('legend');},260);}
 function lineCut(){
@@ -443,7 +443,8 @@ function duelTap(x){const d=G.duel;if(!d)return;
   else if(d.k==='stopgo'){if(d.ph==='go')duelGood(d,.046);else duelBad(d,.11);}
   else{if(d.gap>0)return;const sd=x==null?d.side:(x<W/2?-1:1);if(sd===d.side){duelGood(d,.112);if(G.duel)newSide(d);}else{duelBad(d,.12);newSide(d);}}}
 function duelWin(){const e=G.duel.e;G.duel=null;AUDIO.setIntensity(1);S.stats.bosses++;snd('win');e.dead=true;const v=Math.round(e.val*(S.x2?2:1)*pm());G.caught.push({def:e.def,gold:false,legend:true,val:v});
-  G.pop={text:'LENDÁRIO!',life:1.5,col:'#ffd23f'};G.slow=.6;G.flash=.4;burst(e.x,e.y,30,'#ffd23f',240,'star');ring(e.x,e.y,'#ffe066');addFloat(e.x,e.y-26,'+'+fmt(v),'#ffe066',26);jingle([523,659,784,1047,1319],70);buzz(250);}
+  G.pop={text:'LENDÁRIO!',life:1.5,col:'#ffd23f'};G.slow=.6;G.flash=.4;burst(e.x,e.y,30,'#ffd23f',240,'star');ring(e.x,e.y,'#ffe066');addFloat(e.x,e.y-26,'+'+fmt(v),'#ffe066',26);jingle([523,659,784,1047,1319],70);buzz(250);
+  if(G.phase==='down'&&G.caught.length>=cap())goUp();} // Tribunal 2026-12-23 (QA-3): anzol cheio pelo chefão sobe na hora
 function duelLose(){const e=G.duel.e;G.duel=null;AUDIO.setIntensity(1);S.stats.bossFail++;snd('lose');e.dead=true;G.pop={text:'ESCAPOU!',life:1.2,col:'#ff8a80'};burst(e.x,e.y,22,'#9be7ff',200);sfx(420,.5,'sawtooth',.06,-300);buzz(100);}
 let adOn=false,hiddenDuringAd=false;
 const AD={live:adsLive,show:showRewarded}; // camada trocável nos testes (stub do vídeo real)
@@ -503,7 +504,7 @@ function fadeTo(cb){const f=$('fade');fading=true;f.classList.add('on');setTimeo
 // toque que chega durante a transição de mar ou logo depois de fechar um painel não lança a linha (ENG-5/QA-1/QA-3)
 const tapCastOk=()=>!fading&&performance.now()-closedAt>=300;
 function addFloat(x,y,text,color,size=16){const f={x:.5,y:.5,text,color,life:.5,size,scr:false};f.x=x;f.y=y;f.life=1;G.floats.push(f);return f;}
-function doPrestige(){const g=pearlGain();if(g<1)return;S.pearls=(S.pearls||0)+g;S.prestiges=(S.prestiges||0)+1;S.coins=0;S.scene=0;S.unlocked=[true,false,false,false];S.up=Object.assign({},UP0);S.piggy=0;S.earned=0;
+function doPrestige(){const g=pearlGain();if(g<1)return;G.mode=null;S.pearls=(S.pearls||0)+g;S.prestiges=(S.prestiges||0)+1;S.coins=0;S.scene=0;S.unlocked=[true,false,false,false];S.up=Object.assign({},UP0);S.piggy=0;S.earned=0;
   genEnts();closePanel();banner('<b>+'+g+' pérola'+(g>1?'s':'')+'!</b>Barco novo. Agora tudo rende +'+Math.round((pm()-1)*100)+'%.',4200);jingle([523,659,784,1047,1319]);G.flash=.4;}
 function startDaily(){ensureDaily();if(S.daily.tries>=3)return;G.mode='daily';genEnts(mulberry(seedOf(dkey()+'|'+S.scene)));closePanel();banner('<b>Pesca do Dia</b>Mesmo mar para todos hoje. Toque para pescar!',2600);}
 
@@ -1151,7 +1152,7 @@ function buildCard(kind){const sc=SCENES[kind==='daily'?dailyScene():S.scene];le
     hero:c=>{const k=Math.min(500/(def.w*1.5),250/(def.h*1.1));c.translate(def.feat.includes('horn')||def.feat.includes('bill')?-def.w*k*.2:0,0);c.scale(k,k);hiResFish(c,def,k*1.25);}});
   return{cvs,text:text+(GAME_URL?'\n'+GAME_URL:'')};}
 function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'pesca-arcade-'+kind+'.png',GAME_URL).then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
-  S.stats.shares++;checkAch();save();if(r==='saved')banner('<b>Imagem salva!</b>O texto foi copiado: é só colar no WhatsApp junto com a imagem.',4200);});}
+  S.stats.shares++;checkAch();save();if(r==='saved')banner('<b>Imagem salva!</b>O texto foi copiado: cole na conversa ou onde quiser, junto com a imagem.',4200);});}
 let LIMG=null,DARKG=null,BOBG=null,DUELG=null;
 /* Visual V1: a vinheta saiu do canvas 2D. Com o shader ela é calculada na água (water.ts); no modo leve a base mais
    escura vai no próprio degradê do fundo e as laterais já ficam escuras com paredes e a camada da frente. */
@@ -1256,7 +1257,7 @@ function draw(){
   else if(!cast){
     c.globalAlpha=.85+Math.sin(G.rt*4)*.15;txt(c,G.mode==='daily'?'PESCA DO DIA: TOQUE!':'TOQUE PARA PESCAR',W/2,sy+112,26,G.mode==='daily'?'#ffd23f':'#fff','#0b3a4a');c.globalAlpha=1;
     const pr=(G.rt%1.1)/1.1;c.strokeStyle='rgba(255,255,255,'+(1-pr)+')';c.lineWidth=3;c.beginPath();c.arc(W/2,sy+152,8+pr*22,0,7);c.stroke();hand(c,W/2+6,sy+174-Math.abs(Math.sin(G.rt*5.7))*8,1.4);
-    {const st=evStrip(c);if(st){const y0=64+TOPU;c.fillStyle='rgba(4,26,40,.55)';rr(c,W/2-st.w/2,y0,st.w,st.h,11);c.fill();st.lines.forEach((l,i)=>txt(c,l[0],W/2,y0+15+i*st.lh,st.z,l[1],'#0b3a4a'));}
+    {const st=depthMax()>=200?evStrip(c):null;if(st){const y0=64+TOPU;c.fillStyle='rgba(4,26,40,.55)';rr(c,W/2-st.w/2,y0,st.w,st.h,11);c.fill();st.lines.forEach((l,i)=>txt(c,l[0],W/2,y0+15+i*st.lh,st.z,l[1],'#0b3a4a'));}
     const ar=ITEMS.filter(it=>G.arm[it.k]&&S.items[it.k]>0).map(it=>it.n);if(ar.length&&G.mode!=='daily')txt(c,'ATIVO: '+ar.join(' + ').toUpperCase(),W/2,sy+212,fz(12),'#7ef0ff','#0b3a4a');}
   }else{
     c.save();c.translate(0,TOPU);
@@ -1274,15 +1275,21 @@ function draw(){
     if((S.casts<4||G.dcTip)&&!G.tutPause&&!G.duel&&performance.now()>=bannerTill){const lim=downCap()<cap(),s=G.phase==='down'?(lim?'SÓ '+DOWN_CAP+' NA DESCIDA, O RESTO NA SUBIDA!':'ARRASTE ATÉ OS PEIXES E DESVIE DOS PERIGOS'):'PEGUE MAIS PEIXES NA SUBIDA!';
       let z=16;c.font=z+'px '+FONT;const mw=Math.min(W-20,320);while(z>fz(11)&&c.measureText(s).width>mw){z--;c.font=z+'px '+FONT;}z=Math.max(z,F12);txt(c,s,W/2,H*.8,z,'#fff','#0b3a4a');}
   }
-  if(G.pop){const l=G.pop.life,s=30+Math.max(0,l-.7)*40;c.globalAlpha=Math.min(1,l*2.5);c.textAlign='center';txt(c,G.pop.text,W/2,H*.3-(1-l)*18,s,G.pop.col,'#0b2a3a');c.globalAlpha=1;}
+  if(G.pop){const l=G.pop.life;if(G.pop.mx===undefined){let z=62;c.font=z+'px '+FONT;while(z>F12&&c.measureText(G.pop.text).width+z/4.5>W-20){z--;c.font=z+'px '+FONT;}G.pop.mx=z;}const s=Math.min(G.pop.mx,30+Math.max(0,l-.7)*40);c.globalAlpha=Math.min(1,l*2.5);c.textAlign='center';txt(c,G.pop.text,W/2,H*.3-(1-l)*18,s,G.pop.col,'#0b2a3a');c.globalAlpha=1;}
 }
 
 /* ================= INTERFACE ================= */
 let lastMute=null;
 function updateHud(){$('coins').textContent=fmt(S.coins);const r=rate();$('rate').innerHTML=(S.pearls?'⦿ +'+Math.round((pm()-1)*100)+'%<br>':'')+(S.x2?'x2 ':'')+(r?'+'+(r<10?dec(r):fmt(r))+'/s':'');
-  ensureMissions();ensureDaily();$('mdot').style.display=S.missions.list.some(m=>!m.done)?'block':'none';$('gdot').style.display=chestReady()||dailyReady()?'block':'none';$('ddot').style.display=S.daily.tries<3?'block':'none';$('cdot').style.display=S.coinDot?'block':'none';}
+  ensureMissions();ensureDaily();$('mdot').style.display=S.missions.list.some(m=>!m.done)?'block':'none';$('gdot').style.display=chestReady()||dailyReady()?'block':'none';$('ddot').style.display=S.daily.tries<3?'block':'none';$('cdot').style.display=S.coinDot?'block':'none';nextSea();}
+/* Tribunal 2026-12-23 (testador-5): meta à vista no barco parado. Barra "Próximo mar: x / preço" acima da barra de baixo;
+   some quando todos os mares estão liberados e durante a pescaria (idleBtns). Só mexe no DOM quando o texto ou a barra mudam. */
+let NS_K='';
+function nextSea(){const i=S.unlocked.indexOf(false),el=$('nextsea');if(i<0){if(NS_K!=='-'){NS_K='-';el.style.display='none';}return;}
+  const c=SCENES[i].cost,p=Math.min(100,Math.floor(S.coins/c*100)),t='Próximo mar: '+fmt(S.coins)+' / '+fmt(c),k=t+'|'+p;if(k===NS_K)return;NS_K=k;
+  el.style.display='block';el.classList.toggle('ok',p>=100);$('nstxt').textContent=t;$('nsbar').style.width=p+'%';}
 let panel=null,pend=null;
-function openPanel(p){panel=p;if(p==='coins'&&S.coinDot){S.coinDot=false;$('cdot').style.display='none';}render();$('mbody').scrollTop=0;$('modal').classList.add('on');snd('ui');}
+function openPanel(p){panel=p;if(p==='coins'&&S.coinDot){S.coinDot=false;$('cdot').style.display='none';}render();$('modal').classList.add('on');$('mbody').scrollTop=0;snd('ui');}
 function closePanel(){if(panel)closedAt=performance.now();panel=null;$('modal').classList.remove('on');}
 function hms(ms){const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+'h ':'')+String(m).padStart(2,'0')+'m '+String(x).padStart(2,'0')+'s';}
 const scBadge=s=>'<div class="ic sc" style="background:linear-gradient('+s.sky+' 0 44%,'+s.water[0]+' 44%,'+s.water[1]+')"></div>';
@@ -1322,7 +1329,7 @@ function render(){
       +(()=>{ensureWeek();const E=evt(),w=S.week;return'<h3>Esta semana</h3>'+(E.id?'<div class="row gold">'+icon('star')+'<div class="inf"><b>'+E.n+'</b><div class="d">'+E.d+'. Muda toda segunda-feira.</div></div></div>':'')+'<div class="row">'+icon(w.got?'check':'chest')+'<div class="inf"><b>Meta da semana: '+WEEK_GOAL+' missões</b><div class="d">'+Math.min(w.p,WEEK_GOAL)+' / '+WEEK_GOAL+' · prêmio '+fmt(weekAmt())+' moedas e 2 de cada item</div><div class="bar"><i style="width:'+Math.min(100,Math.round(w.p/WEEK_GOAL*100))+'%"></i></div></div></div>';})()
       +'<h3>Passe de pesca · '+mo+'</h3><div class="row'+(p.prem?' gold':'')+'">'+icon('ticket')+'<div class="inf"><b>Nível '+p.got+' de 10</b><div class="d">'+(p.got<10?p.xp+' / '+passNeed(p.got+1)+' pontos para o próximo nível':'Passe completo!')+' · termina em '+passDaysLeft()+' dia'+(passDaysLeft()==1?'':'s')+'</div><div class="bar"><i style="width:'+Math.min(100,Math.round(p.xp/passNeed(Math.min(10,p.got+1))*100))+'%"></i></div></div>'+(p.prem?'':passDaysLeft()<PASS_MIN_DAYS?'<button class="btn p" disabled>Novo passe dia 1º</button>':'<button class="btn p" data-act="pack" data-id="pass">'+price('pass','R$ 12,90')+'</button>')+'</div>'
       +'<div class="tiers">'+[1,2,3,4,5,6,7,8,9,10].map(i=>'<div class="tier'+(i<=p.got?' ok':'')+'"><b>'+i+'</b>'+fmt(passFree(i))+'<div class="pr">'+(i<=p.pgot?'✓ ':'')+passPremTxt(i)+'</div></div>').join('')+'</div>'
-      +'<div class="note">Cada missão concluída vale 3 pontos, o bônus diário vale 2 e cada chefão vale 1. A linha roxa é do passe premium (modo teste), que reinicia todo mês.</div>';}
+      +'<div class="note">Cada missão concluída vale 3 pontos, o bônus diário vale 2 e cada chefão vale 1. A linha roxa é do passe premium'+(iapLive()?'':' (modo teste)')+', que reinicia todo mês.</div>';}
   else if(panel==='scenes'){T.textContent='Mares';const pg=pearlGain();
     b.innerHTML=SCENES.map((s,i)=>{const un=S.unlocked[i],cur=S.scene===i;
       return'<div class="row">'+scBadge(s)+'<div class="inf"><b>'+s.name+'</b><div class="d">Barcos rendem x'+s.mult+' · perigos: '+s.cutName+' e '+s.stealName+'<br>Chefão: '+(S.album[s.leg.id]?s.leg.name:'???')+' (200 m+)</div></div>'+
@@ -1349,9 +1356,9 @@ function render(){
       +'<button class="btn g big" data-act="confirm">Receber (teste, sem cobrança)</button><button class="btn gray big" data-act="back">Voltar</button>';}
   else if(panel==='gift'){T.textContent='Presentes';const cr=chestReady(),dr=dailyReady(),n=dr?dailyN():S.streak.n;
     b.innerHTML='<div class="row">'+icon('chest')+'<div class="inf"><b>Baú grátis</b><div class="d">'+(cr?'+'+fmt(chestAmt())+' moedas esperando por você':(timeOk()?'Volta em '+hms(S.chestAt-Date.now()):'Relógio do aparelho alterado: aguarde o horário voltar ao normal'))+'</div></div>'+(cr?'<button class="btn g" data-act="chest">Abrir</button>':(adOk()?'<button class="btn p" data-act="chestad">'+(S.noads?'Abrir já':'Vídeo: abrir já')+' ('+adLeft()+' hoje)</button>':'<button class="btn" disabled>'+(timeOk()?'Volta amanhã':'Aguarde')+'</button>'))+'</div>'
-      +'<h3>Bônus diário</h3><div class="days">'+[1,2,3,4,5,6,7].map(d=>'<div class="'+(d<n||(!dr&&d===n)?'ok':'')+(dr&&d===n?' now':'')+'">Dia '+d+'<br>'+fmt(dailyAmt(d))+'</div>').join('')+'</div>'
+      +'<h3>Bônus diário</h3><div class="days">'+[1,2,3,4,5,6,7].map(d=>'<div class="'+(d<n||(!dr&&d===n)?'ok':'')+(dr&&d===n?' now':'')+'">Dia '+d+'<br>'+fmt(dailyAmt(d)).replace('\u00a0',' ')+'</div>').join('')+'</div>'
       +'<button class="btn g big" data-act="daily" '+(dr?'':'disabled')+'>'+(dr?'Pegar bônus do dia '+n+' (+'+fmt(dailyAmt(n))+')':'Volte amanhã para o próximo')+'</button>'
-      +'<div class="note">Entre todos os dias seguidos: o dia 7 também dá 1 de cada item. Os vídeos estão em modo teste.</div>';}
+      +'<div class="note">Entre todos os dias seguidos: o dia 7 também dá 1 de cada item.'+(adsLive()?'':' Os vídeos estão em modo teste.')+'</div>';}
   else if(panel==='desafio'){T.textContent='Desafio e recordes';ensureDaily();const dd=S.daily,rk=S.rank||0,nx=RANKS[rk+1];
     b.innerHTML='<div class="row gold">'+icon('cal')+'<div class="inf"><b>Pesca do Dia</b><div class="d">O mar de hoje é igual para todo mundo. Faça a maior pescaria e desafie seus amigos.<br>Tentativas: '+(3-dd.tries)+' de 3 · melhor: <b>'+fmt(dd.best)+'</b></div></div></div>'
       +'<button class="btn g big" data-act="dailych" '+(dd.tries>=3?'disabled':'')+'>'+(dd.tries>=3?'Volte amanhã para um mar novo':'Jogar a Pesca do Dia')+'</button>'
@@ -1380,7 +1387,7 @@ function render(){
 }
 /* Lote 7: preço da loja (moeda e valor locais) quando a Google Play responder; senão, o texto padrão do jogo. */
 function price(id,d){return priceOf(id)??d;}
-const NOADS_DESC='Remove os anúncios entre partidas para sempre. Vídeos de recompensa viram grátis e na hora (mesmo limite diário). Compra única, vale nesta conta Google.';
+const NOADS_DESC='Remove os anúncios entre partidas para sempre. Vídeos de recompensa viram grátis e na hora. Compra única, vale nesta conta Google.';
 /* No app nativo sem a loja ligada (LIVE.iap desligado ou plugin ausente) não existe compra de teste: só na PWA. */
 const storeOff=()=>isNative()&&!iapLive();
 function packInfo(id){
@@ -1457,7 +1464,7 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='dailych'){startDaily();updateHud();return;}
   else if(a==='share'||a==='sharel'||a==='sharedaily'){const s=a==='share'?shareText():a==='sharedaily'?dailyText():'Pesquei o chefão '+FISH[legCard.id].name+' no Pesca Arcade e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.',out=$('shareout')||t.parentNode,
       fail=()=>{if($('shareout'))$('shareout').innerHTML='<textarea rows="6" readonly>'+s+'</textarea><div class="note">Segure o texto para copiar.</div>';else banner(s.replace(/\n/g,'<br>'),5000);};
-    try{navigator.clipboard.writeText(s).then(()=>{if($('shareout'))$('shareout').innerHTML='<div class="note">Copiado! Cole no WhatsApp ou onde quiser.</div>';else banner('<b>Copiado!</b>Cole no WhatsApp.');},fail);}catch(err){fail();}return;}
+    try{navigator.clipboard.writeText(s).then(()=>{if($('shareout'))$('shareout').innerHTML='<div class="note">Copiado! Cole na conversa ou onde quiser.</div>';else banner('<b>Copiado!</b>Cole na conversa ou onde quiser.');},fail);}catch(err){fail();}return;}
   checkAch();updateHud();save();if(panel)render();
 });
 $('mclose').addEventListener('click',closePanel);
@@ -1546,11 +1553,11 @@ try{if(typeof BroadcastChannel!=='undefined'){tabBc=new BroadcastChannel('pesca-
   tabBc.onmessage=ev=>{const m=ev.data;if(!m||m.t!=='open'||m.id===TAB_ID||noSave)return;noSave=true;AUDIO.suspend();$('tabs').style.display='flex';};
   tabBc.postMessage({t:'open',id:TAB_ID});}}catch(err){}
 $('tabs').addEventListener('click',()=>location.reload());
-if(loadStatus==='recuperado')setTimeout(()=>banner('<b>Progresso recuperado</b>O save estava danificado e usamos a cópia de segurança.',4500),900);
-else if(loadStatus==='reiniciado')setTimeout(()=>banner('<b>Save danificado</b>Não foi possível recuperar o progresso anterior.',4500),900);
+if(loadStatus==='recuperado')setTimeout(()=>banner('<b>Progresso recuperado</b>O progresso estava danificado e usamos a cópia de segurança.',4500),900);
+else if(loadStatus==='reiniciado')setTimeout(()=>banner('<b>Progresso danificado</b>Não foi possível recuperar o progresso anterior.',4500),900);
 /* Lote 7: botão Voltar do Android (@capacitor/app; sem efeito na PWA). Fecha o resultado, depois o painel,
    depois pausa a pescaria; parado no barco e sem nada aberto, fecha o app. */
-onBack(()=>{if(adOn)return;if(resOn){closeResult();return;}if(panel){closePanel();return;}if(G.phase!=='idle'){if(!paused)setPaused(true);return;}exitApp();});
+onBack(()=>{if(adOn)return;if(resOn){closeResult(true);return;}if(panel){closePanel();return;}if(G.phase!=='idle'){if(!paused)setPaused(true);return;}exitApp();});
 resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
