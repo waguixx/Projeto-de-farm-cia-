@@ -1020,76 +1020,69 @@ function drawFlora(c,sc,cam,ys,t){if(t<.6)return; // a folha só é montada depo
         c.rotate(mo[2]+(hash(hj+.8)-.5)*.5+Math.sin(t*1.3+hj)*mo[1]); // enraizada: para fora/para cima, ±14° por planta
         c.scale(s*(.78+hash(hj+.7)*.4),s);
         const B=A.B,o=ci*8;c.drawImage(A.cv,B[o],B[o+1],B[o+2],B[o+3],B[o+4],B[o+5],B[o+6],B[o+7]);c.restore();}}}}
-/* ================= DESENHO: primeiro plano (Tribunal 2026-12-23, Lote 3, rodada 2) =================
-   Silhuetas perto da câmera, finas e presas à borda: a massa vai até ~28 u e só pontas finas (folhas, raízes, coral,
-   pontas de cristal) chegam a FGW u (15% da largura; a folha de cada molde termina ali). Borda limpa no traço vetorial do
-   jogo (contorno no tom escuro, sem desfoque) e volume com 3 tons planos tirados da sombra de cada mar: núcleo escuro longe
-   da luz, tom médio e luz de borda suave em cima e do lado de dentro (nada de ciano, da cor da linha nem dos vermelhos dos
-   perigos). Paralaxe 1,5 (1 com movimento reduzido). Nada nos primeiros 140 u abaixo da linha d'água (a tela de lançar fica
-   limpa); depois entram aos poucos. Vocabulário do Lote 2 de perto: Rio tronco com raízes, capim alto e barranco com raízes;
-   Mar rocha com coral ramificado ou leque; Gelo blocos e cristais; Abismo rocha com vermes-tubo, chaminés e paredão.
-   Uma folha por molde, só do mar atual, montada uma por quadro depois de 0,6 s; por quadro só drawImage, ritmo e lado por
-   hash, nada alocado. Anzol, linha, textos e marcas de profundidade ficam por cima; esmaecem quando o anzol chega perto. */
-const FGW=54,FGS=340,FGP=10;
-// rocha presa à borda (x<=0) de y0 a y1, alcance a: lisa (curvas) ou facetada (gelo, retas), sem serrilhado
-function fgRock(c,T,r,y0,y1,a,n,cur,ang){const X=k=>k<=0||k>=n?-8:Math.pow(Math.sin(k/n*Math.PI),cur)*a*(.72+r(k+60)*.28),Y=k=>y0+(y1-y0)*k/n;
-  c.beginPath();c.moveTo(-8,y0);for(let k=1;k<n;k++)ang?c.lineTo(X(k),Y(k)):c.quadraticCurveTo(X(k),Y(k),(X(k)+X(k+1))/2,(Y(k)+Y(k+1))/2);
-  c.lineTo(-8,y1);c.closePath();c.fillStyle=T[1];c.fill();c.lineWidth=1.5;c.strokeStyle=T[0];c.stroke();}
-// facetas do gelo: retas mais claras, só por dentro do que já foi desenhado
-function fgFacet(c,T,r,y0,y1){c.save();c.globalCompositeOperation='source-atop';c.strokeStyle=T[3];c.lineWidth=1.3;c.beginPath();
-  for(let i=0;i<3;i++){const y=y0+(y1-y0)*(.12+i*.3+r(i+80)*.1);c.moveTo(-8,y);c.lineTo(8+r(i+83)*12,y+(y1-y0)*.08);c.lineTo(2+r(i+89)*8,y+(y1-y0)*.2);}c.stroke();c.restore();}
+/* ================= DESENHO: primeiro plano (Tribunal 2026-12-23, Lote 3) =================
+   Silhuetas perto da câmera nas bordas: maiores, quase da cor da sombra do mar, com luz da água só na borda de cima/de dentro e
+   borda macia (desfoque feito uma vez na montagem). Paralaxe 1,5 (passam mais rápido que a ação ao subir e descer; 1 com
+   movimento reduzido). Nunca passam de FGW u (15% da largura) de cada lado: a folha de cada molde termina ali. Vocabulário do
+   Lote 2 visto de perto: Rio tronco com raízes, capim alto e barranco com raízes; Mar rocha com coral; Gelo blocos e cristais;
+   Abismo rocha vulcânica, vermes-tubo e chaminés. Uma folha por molde, só do mar atual, montada uma por quadro depois de 0,6 s;
+   por quadro só drawImage, ritmo e lado por hash, nada alocado. Desenhadas antes do anzol, dos textos e das marcas de
+   profundidade (nada disso fica coberto) e esmaecem quando o anzol chega perto. */
+const FGW=54,FGS=330,FGP=24;
+// rocha presa à borda (x<=0) de y0 a y1: n lados, alcance a, recorte j, cur<1 = mais cheia
+function fgRock(c,T,r,y0,y1,a,n,j,cur){c.beginPath();c.moveTo(-8,y0);for(let k=0;k<=n;k++){const q=k/n;c.lineTo(Math.min(FGW-3,Math.pow(Math.sin(q*Math.PI),cur)*a*(.72+r(k+60)*.28)+(r(k+40)-.5)*j*Math.sin(q*Math.PI)),y0+(y1-y0)*q);}
+  c.lineTo(-8,y1);c.closePath();c.fillStyle=T[1];c.fill();}
+// facetas mais claras só por dentro do que já foi desenhado (gelo)
+function fgFacet(c,T,r,h){c.save();c.globalCompositeOperation='source-atop';c.strokeStyle=T[3];c.lineWidth=1.6;c.beginPath();
+  for(let i=0;i<3;i++){const y=h*(.15+i*.3+r(i+80)*.12);c.moveTo(-8,y);c.lineTo(14+r(i+83)*26,y+h*(.06+r(i+86)*.1));c.lineTo(4+r(i+89)*16,y+h*.24);}c.stroke();c.restore();}
 // planta da flora (Lote 2) por cima, em (x,y), girada e em escala
 function fgOn(c,T,r,fn,x,y,a,s){c.save();c.translate(x,y);c.rotate(a);c.scale(s,s);fn(c,T,r);c.restore();}
-function fgCoral(fn,s,y,a,n){return(c,T,r,h)=>{fgRock(c,T,r,h*y,h,a,n,.6,0);fgOn(c,T,r,fn,9,h*(y+.06),-.5,s);};}
-// raízes finas (ramos() do Lote 2) com contorno; nenhuma ponta passa de FGW
-function fgRoots(c,T,S){for(let i=0;i<S.length;i+=5){S[i]=Math.min(S[i],FGW-3-S[i+4]/2);S[i+2]=Math.min(S[i+2],FGW-3-S[i+4]/2);}segs(c,S,T[0],T[1],1.6);}
-// chaminé: coluna afinando, borda levemente ondulada, boca arredondada
-function fgCol(c,T,x,y0,y1,w,k){c.beginPath();for(let s=-1;s<2;s+=2)for(let q=0;q<=8;q++){const t=s<0?q/8:1-q/8;c.lineTo(x+s*w*(1-t*.35)/2+Math.sin(t*4+k)*w*.12,y1+(y0-y1)*t);}
-  c.arc(x,y0,w*.4,0,7);c.fillStyle=T[1];c.fill();c.lineWidth=1.4;c.strokeStyle=T[0];c.stroke();}
-// por mar: núcleo, tom médio, luz de borda (e força dela) e moldes [desenho, altura]
+function fgCoral(fn,s,y,a,n){return(c,T,r,h)=>{fgRock(c,T,r,h*y,h,a,n,8,.6);fgOn(c,T,r,fn,12,h*(y+.07),-.55,s);};}
+// galhos grossos (tronco e raízes) com ramos() do Lote 2; nenhuma ponta passa de FGW
+function fgRoots(c,T,S){for(let i=0;i<S.length;i+=5){S[i]=Math.min(S[i],FGW-3-S[i+4]/2);S[i+2]=Math.min(S[i+2],FGW-3-S[i+4]/2);}segs(c,S,T[0],T[1],0);}
+// coluna irregular (chaminé, tronco em pé): de y1 (base) a y0, largura w afinando, borda tremida por hash
+function fgCol(c,T,r,x,y0,y1,w,k){c.beginPath();for(let s=-1;s<2;s+=2)for(let q=0;q<=8;q++){const t=s<0?q/8:1-q/8;c.lineTo(x+s*(w*(1-t*.4)/2+(r(k+q*2+(s>0))-.5)*w*.5)+Math.sin(t*5+k)*w*.25,y1+(y0-y1)*t);}c.arc(x,y0,w*.36,0,7);c.fillStyle=T[1];c.fill();}
 const FORE={
-  rio:{sd:2668,c0:'#061c17',c1:'#0e2f27',li:'#80b4a0',la:.5,m:[
-    [(c,T,r,h)=>{c.beginPath();c.moveTo(-14,h*.02);c.quadraticCurveTo(6,h*.12,15,h*.36);st2(c,12,T[0],T[1]); // tronco caído que se abre em raízes finas
-      const S=[];for(let i=0;i<3;i++)ramos(r,S,15-i*5,h*(.34+i*.03),3.0+i*.2+r(i)*.2,h*(.16+r(i+5)*.07),4.5-i,2,i*7+1,.55);fgRoots(c,T,S);},270],
-    [(c,T,r,h)=>{for(let i=0;i<14;i++){const a=-.1+r(i)*.6,L=h*(.5+r(i+20)*.5),w=2+r(i+40)*2.4,bx=-6+r(i+60)*14,tx=Math.min(FGW-4,bx+Math.sin(a)*L),ty=h-Math.cos(a)*L,cx=bx+Math.sin(a*.3)*L*.5,cy=h-L*.62; // capim alto
-      c.beginPath();c.moveTo(bx-w,h);c.quadraticCurveTo(cx-w*.6,cy,tx,ty);c.quadraticCurveTo(cx+w*.6,cy,bx+w,h);c.fillStyle=T[r(i+80)<.6?1:2];c.fill();c.lineWidth=.9;c.strokeStyle=T[0];c.stroke();}
-      fgRock(c,T,r,h-36,h+8,15,6,.6,0);},250],
-    [(c,T,r,h)=>{const S=[];for(let i=0;i<4;i++)ramos(r,S,5+i*5,h*(.3+i*.06),2.95+r(i+3)*.3,h*(.16+r(i+7)*.08),3.6-i*.5,2,i*9+3,.5);fgRock(c,T,r,0,h*.52,25,8,.55,0);fgRoots(c,T,S);},290]]}, // barranco com raízes
-  mar:{sd:1542,c0:'#050922',c1:'#0c1338',li:'#8e9fd4',la:.55,m:[[fgCoral(fl_ramificado,1.5,.32,27,8),270],[fgCoral(fl_leque,1.8,.4,26,7),260],[fgCoral(fl_leque,1.55,.5,24,7),240]]},
-  gelo:{sd:24,c0:'#08223a',c1:'#113756',li:'#d4e9f4',la:.6,m:[
-    [(c,T,r,h)=>{fgRock(c,T,r,h*.32,h,26,4,.4,1);fgFacet(c,T,r,h*.32,h);fgOn(c,T,r,fl_cristais,5,h*.36,-.45,1.45);},270], // bloco com cristais em cima
-    [(c,T,r,h)=>{fgRock(c,T,r,0,h,22,5,.35,1);fgFacet(c,T,r,0,h);fgOn(c,T,r,fl_cristais,10,h*.5,.15,1.3);},280], // lâmina de gelo com cristais do lado
-    [(c,T,r,h)=>{fgRock(c,T,r,0,h*.56,24,4,.4,1);fgRock(c,T,k=>r(k+9),h*.42,h,27,5,.35,1);fgFacet(c,T,r,0,h);},290]]}, // blocos empilhados
-  abismo:{sd:40,c0:'#07050e',c1:'#18142d',li:'#77738f',la:.5,m:[
-    [(c,T,r,h)=>{fgRock(c,T,r,h*.3,h,24,9,.7,0);fgOn(c,T,r,fl_tubos,8,h*.35,-.1,1.8);},270], // rocha com vermes-tubo
-    [(c,T,r,h)=>{for(let i=0;i<3;i++)fgCol(c,T,4+i*8+r(i)*2,h*(.06+r(i+4)*.14+i*.12),h,10-i*1.5,i*2);fgRock(c,T,r,h*.62,h+8,26,8,.7,0);},280], // chaminés
-    [(c,T,r,h)=>{fgRock(c,T,r,0,h,27,11,.6,0);fgOn(c,T,r,fl_tubos,6,h*.5,.25,1.5);},300]]}, // paredão
+  rio:{sd:104,sh:'#04201a',li:'#b4f2dc',la:.75,m:[
+    [(c,T,r,h)=>{c.beginPath();c.moveTo(-20,h*.02);c.quadraticCurveTo(8,h*.1,26,h*.4);c.lineWidth=30;c.strokeStyle=T[1];c.stroke(); // tronco caído: sai do barranco e se abre em raízes
+      const S=[];for(let i=0;i<3;i++)ramos(r,S,26-i*6,h*(.38+i*.03),3.05+i*.18+r(i)*.15,h*(.16+r(i+5)*.08),15-i*3,2,i*7+1,.5);fgRoots(c,T,S);},300],
+    [(c,T,r,h)=>{for(let i=0;i<13;i++){const a=-.12+r(i)*.62,L=h*(.4+r(i+20)*.6),w=3+r(i+40)*4,bx=-8+r(i+60)*18,tx=Math.min(FGW-4,bx+Math.sin(a)*L),ty=h-Math.cos(a)*L,cx=bx+Math.sin(a*.3)*L*.5,cy=h-L*.62; // capim alto: lâminas em leque, arqueadas
+      c.beginPath();c.moveTo(bx-w,h+2);c.quadraticCurveTo(cx-w*.6,cy,tx,ty);c.quadraticCurveTo(cx+w*.6,cy,bx+w,h+2);c.fillStyle=T[r(i+80)<.6?1:2];c.fill();}fgRock(c,T,r,h-60,h+12,30,7,8,.6);},280],
+    [(c,T,r,h)=>{const S=[];for(let i=0;i<5;i++)ramos(r,S,4+i*7,h*(.3+i*.07),2.95+r(i+3)*.25,h*(.18+r(i+7)*.08),13-i*1.6,2,i*9+3,.5);fgRock(c,T,r,0,h*.62,46,10,8,.55);fgRoots(c,T,S);},320]]}, // barranco com raízes
+  mar:{sd:29,sh:'#070b24',li:'#b8d4ff',la:.8,m:[[fgCoral(fl_ramificado,1.6,.3,44,10),300],[fgCoral(fl_leque,1.7,.42,50,8),280],[fgCoral(fl_esponja,1.9,.36,40,12),300]]},
+  gelo:{sd:94,sh:'#0a2944',li:'#e8f9ff',la:.95,m:[
+    [(c,T,r,h)=>{fgRock(c,T,r,0,h,50,4+r(1)*2|0,0,.35);fgFacet(c,T,r,h);},300], // bloco de gelo
+    [(c,T,r,h)=>{fgRock(c,T,r,h*.38,h,44,4,0,.4);fgOn(c,T,r,fl_cristais,6,h*.46,-.5,1.5);fgFacet(c,T,r,h);},300], // bloco com cristais
+    [(c,T,r,h)=>{fgRock(c,T,r,0,h*.56,40,4,0,.4);fgRock(c,T,k=>r(k+9),h*.4,h,50,5,0,.35);fgFacet(c,T,r,h);},330]]}, // blocos empilhados
+  abismo:{sd:17,sh:'#05030c',li:'#86eef0',la:.6,m:[
+    [(c,T,r,h)=>{fgRock(c,T,r,h*.3,h,46,14,12,.7);fgOn(c,T,r,fl_tubos,8,h*.38,-.1,1.7);},300], // rocha vulcânica com vermes-tubo
+    [(c,T,r,h)=>{for(let i=0;i<3;i++)fgCol(c,T,r,5+i*14+r(i)*4,h*(.04+r(i+4)*.16+i*.13),h,17-i*3.5,i*20);fgRock(c,T,r,h*.62,h+10,48,12,10,.7);},320], // chaminés
+    [(c,T,r,h)=>fgRock(c,T,r,0,h,48,16,16,.6),340]]}, // paredão vulcânico
 };
 let FGA=null; // folhas do mar atual (trocar de mar solta as anteriores)
-// pinta o desenho em k: alfa de m deslocado (dx,dy) em u, na cor col; op = destination-in (núcleo) ou destination-out (borda)
-function fgTone(k,m,R,col,op,dx,dy){const x=k.getContext('2d');x.drawImage(m,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,k.width,k.height);
-  x.globalCompositeOperation=op;x.drawImage(m,dx*R,dy*R);return k;}
 // no modo leve a folha fica na resolução da tela e a cópia espelhada pronta: o quadro só copia pixels inteiros (sem filtro nem escala)
-function foreSet(id){sprRes();const F=FORE[id],lo=lowfxOn(),R=lo?BRES:Math.min(2,BRES)*.8;let A=FGA;if(!A||A.id!==id||A.R!==R)A=FGA={id,R,s:[],sd:F.sd,snap:lo&&BRES===DPR*SCALE};
-  const i=A.s.length;if(i<F.m.length){const [fn,h]=F.m[i],r=k=>hash(F.sd*13+i*7.3+k*1.37),cw=Math.ceil((FGW+8)*R),ch=Math.ceil((h+FGP*2)*R),o=mkCv(cw,ch),x=o.getContext('2d');
-    x.scale(R,R);x.translate(8,FGP);x.lineJoin=x.lineCap='round';fn(x,[F.c0,F.c1,mix(F.c1,F.li,.12),mix(F.c1,F.li,.22),mix(F.c1,F.li,.3),mix(F.c1,F.li,.4)],r,h);
-    // volume: núcleo escuro onde andar 7 u para dentro/para cima ainda cai no desenho; luz na faixa de 2,6 u de cima e de dentro
-    const k0=fgTone(mkCv(cw,ch),o,R,F.c0,'destination-in',-7,9),k1=fgTone(mkCv(cw,ch),o,R,F.li,'destination-out',-2,2.6);
-    x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-atop';x.globalAlpha=.6;x.drawImage(k0,0,0);x.globalAlpha=F.la;x.drawImage(k1,0,0);
-    const D=x.getImageData(0,0,cw,ch).data;let u0=cw,v0=ch,u1=0,v1=0; // recorte justo: o quadro não compõe a parte vazia
+function foreSet(id){sprRes();const F=FORE[id],lo=lowfxOn(),R=lo?BRES:Math.min(2,BRES)*.7;let A=FGA;if(!A||A.id!==id||A.R!==R)A=FGA={id,R,s:[],sd:F.sd,snap:lo&&BRES===DPR*SCALE};
+  const i=A.s.length;if(i<F.m.length){const [fn,h]=F.m[i],r=k=>hash(F.sd*13+i*7.3+k*1.37),cw=Math.ceil((FGW+8)*R),ch=Math.ceil((h+FGP*2)*R),
+      a=mkCv(cw,ch),x=a.getContext('2d'),b=mkCv(cw,ch),y=b.getContext('2d'),o=mkCv(cw,ch),z=o.getContext('2d');
+    x.scale(R,R);x.translate(8,FGP);x.lineJoin=x.lineCap='round';fn(x,[F.sh,F.sh,mix(F.sh,F.li,.08),mix(F.sh,F.li,.14),mix(F.sh,F.li,.2),mix(F.sh,F.li,.26)],r,h);
+    // luz da água na borda: o recorte menos ele mesmo deslocado para fora e para baixo = só a faixa de cima e de dentro
+    y.drawImage(a,0,0);y.globalCompositeOperation='source-in';y.fillStyle=F.li;y.fillRect(0,0,cw,ch);y.globalCompositeOperation='destination-out';y.drawImage(a,-2.6*R,3.6*R);
+    x.setTransform(1,0,0,1,0,0);x.globalAlpha=F.la;x.globalCompositeOperation='source-atop';x.drawImage(b,0,0);
+    try{z.filter='blur('+(R*(lo?1.4:1.1)).toFixed(2)+'px)';}catch(e){}z.drawImage(a,0,0); // borda macia: desfoque uma vez só
+    const D=z.getImageData(0,0,cw,ch).data;let u0=cw,v0=ch,u1=0,v1=0; // recorte justo: o quadro não compõe a parte vazia
     for(let v=0;v<ch;v+=2)for(let u=0;u<cw;u+=2)if(D[(v*cw+u)*4+3]>3){if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;v1=v;}
     u0=Math.max(0,u0-2);v0=Math.max(0,v0-2);u1=Math.min(cw,u1+3);v1=Math.min(ch,v1+3);let mv=null;
     if(A.snap){mv=mkCv(cw,ch);const m=mv.getContext('2d');m.translate(cw,0);m.scale(-1,1);m.drawImage(o,0,0);}
     A.s.push({cv:o,mv,cw,sx:u0,sy:v0,sw:u1-u0,sh:v1-v0});}
   return A;}
-function drawFore(c,sc,cam,t){if(t<.6)return;const A=foreSet(sc.id),R=A.R,N=FORE[sc.id].m.length,sd=A.sd,f=reducedMotion()?1:1.5,off=(cam+SKY)*f-SKY,hy=G.hy-cam,cast=G.phase!=='idle',
+function drawFore(c,sc,cam,ys,t){if(t<.6)return;const A=foreSet(sc.id),R=A.R,N=FORE[sc.id].m.length,sd=A.sd,top=ys+30,f=reducedMotion()?1:1.5,off=(cam+SKY)*f-SKY,hy=G.hy-cam,cast=G.phase!=='idle',
     snap=A.snap&&!(G.shake>0)&&!(G.punch>0),XR=Math.round((W+8)*R);
-  c.save();if(snap)c.setTransform(1,0,0,1,0,0);
-  for(let k=Math.max(0,Math.floor((off-400)/FGS));k<=(off+H)/FGS;k++){const L=hash(k*3.1+sd);if(L<.1)continue; // às vezes nenhum
+  c.save();if(top>0){c.beginPath();c.rect(0,top,W,H+20-top);c.clip();}if(snap)c.setTransform(1,0,0,1,0,0);
+  for(let k=Math.max(0,Math.floor((off+top-440)/FGS));k<=(off+H)/FGS;k++){const L=hash(k*3.1+sd);if(L<.1)continue; // às vezes nenhum
     for(let side=0;side<2;side++){if(L<.86&&(L<.48)===!!side)continue; // um lado por hash (sequências do mesmo lado), às vezes os dois
       const ks=k*2+side,s=A.s[hash(ks*5.3+sd)*N|0];if(!s)continue;
-      const y0=k*FGS+60+hash(ks*1.9+sd)*FGS*.45+(L>=.86&&side?150:0)-off-FGP,y=y0+s.sy/R;if(y>H||y+s.sh/R<0)continue;
-      let a=Math.min(1,(y0+FGP+cam-140)/80);if(a<=0)continue; // nada nos primeiros 140 u abaixo da linha d'água; depois entra aos poucos
+      const y0=k*FGS+60+hash(ks*1.9+sd)*FGS*.45+(L>=.86&&side?130:0)-off-FGP,y=y0+s.sy/R;if(y>H||y+s.sh/R<top)continue;
+      let a=Math.min(1,(y0+FGP-top)/60+1);if(a<=0)continue; // passa da linha d'água: some aos poucos (opaca no resto: o pixel cheio é só cópia)
       const dx=side?W-G.hx:G.hx;if(cast&&dx<FGW+44&&hy>y-30&&hy<y+s.sh/R+30)a*=.4+.6*Math.max(0,(dx-FGW)/44); // anzol perto: deixa ver o que está atrás
       c.globalAlpha=a;
       if(snap){const Y=Math.round(y0*R)+s.sy;if(side)c.drawImage(s.mv,s.cw-s.sx-s.sw,s.sy,s.sw,s.sh,XR-s.sx-s.sw,Y,s.sw,s.sh);else c.drawImage(s.cv,s.sx,s.sy,s.sw,s.sh,Math.round(-8*R)+s.sx,Y,s.sw,s.sh);}
@@ -1255,7 +1248,7 @@ function draw(){
     c.restore();}
   const dm=(d0+d1)/2,da=Math.min(sc.id==='abismo'?.72:.62,Math.max(0,(dm-(sc.id==='abismo'?20:55))/260));
   if(da>0.01){const cx=cast?G.hx:W/2,cy=cast?G.hy-cam:H/2,dg=DARKG||(DARKG=(()=>{const g=c.createRadialGradient(0,0,60,0,0,330);g.addColorStop(0,'rgba(0,4,18,0)');g.addColorStop(1,'rgba(0,4,18,1)');return g;})());c.save();c.translate(cx,cy);c.globalAlpha*=da;c.fillStyle=dg;c.fillRect(-12-cx,-12-cy,W+24,H+24);c.restore();}
-  drawFore(c,sc,cam,t);
+  drawFore(c,sc,cam,Math.max(sy+26,-16),t);
   // marcas de profundidade por cima do primeiro plano (Lote 3), esmaecidas no escuro como antes
   c.textAlign='left';c.font=depthFont();c.globalAlpha=1-da*.6;
   for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.22)';c.fillRect(34,y,18,1.5);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
