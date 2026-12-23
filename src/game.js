@@ -1020,19 +1020,87 @@ function drawFlora(c,sc,cam,ys,t){if(t<.6)return; // a folha só é montada depo
         c.rotate(mo[2]+(hash(hj+.8)-.5)*.5+Math.sin(t*1.3+hj)*mo[1]); // enraizada: para fora/para cima, ±14° por planta
         c.scale(s*(.78+hash(hj+.7)*.4),s);
         const B=A.B,o=ci*8;c.drawImage(A.cv,B[o],B[o+1],B[o+2],B[o+3],B[o+4],B[o+5],B[o+6],B[o+7]);c.restore();}}}}
+/* ================= DESENHO: primeiro plano (Tribunal 2026-12-23, Lote 3) =================
+   Silhuetas perto da câmera nas bordas: maiores, quase da cor da sombra do mar, com luz da água só na borda de cima/de dentro e
+   borda macia (desfoque feito uma vez na montagem). Paralaxe 1,5 (passam mais rápido que a ação ao subir e descer; 1 com
+   movimento reduzido). Nunca passam de FGW u (15% da largura) de cada lado: a folha de cada molde termina ali. Vocabulário do
+   Lote 2 visto de perto: Rio tronco com raízes, capim alto e barranco com raízes; Mar rocha com coral; Gelo blocos e cristais;
+   Abismo rocha vulcânica, vermes-tubo e chaminés. Uma folha por molde, só do mar atual, montada uma por quadro depois de 0,6 s;
+   por quadro só drawImage, ritmo e lado por hash, nada alocado. Desenhadas antes do anzol, dos textos e das marcas de
+   profundidade (nada disso fica coberto) e esmaecem quando o anzol chega perto. */
+const FGW=54,FGS=330,FGP=24;
+// rocha presa à borda (x<=0) de y0 a y1: n lados, alcance a, recorte j, cur<1 = mais cheia
+function fgRock(c,T,r,y0,y1,a,n,j,cur){c.beginPath();c.moveTo(-8,y0);for(let k=0;k<=n;k++){const q=k/n;c.lineTo(Math.min(FGW-3,Math.pow(Math.sin(q*Math.PI),cur)*a*(.72+r(k+60)*.28)+(r(k+40)-.5)*j*Math.sin(q*Math.PI)),y0+(y1-y0)*q);}
+  c.lineTo(-8,y1);c.closePath();c.fillStyle=T[1];c.fill();}
+// facetas mais claras só por dentro do que já foi desenhado (gelo)
+function fgFacet(c,T,r,h){c.save();c.globalCompositeOperation='source-atop';c.strokeStyle=T[3];c.lineWidth=1.6;c.beginPath();
+  for(let i=0;i<3;i++){const y=h*(.15+i*.3+r(i+80)*.12);c.moveTo(-8,y);c.lineTo(14+r(i+83)*26,y+h*(.06+r(i+86)*.1));c.lineTo(4+r(i+89)*16,y+h*.24);}c.stroke();c.restore();}
+// planta da flora (Lote 2) por cima, em (x,y), girada e em escala
+function fgOn(c,T,r,fn,x,y,a,s){c.save();c.translate(x,y);c.rotate(a);c.scale(s,s);fn(c,T,r);c.restore();}
+function fgCoral(fn,s,y,a,n){return(c,T,r,h)=>{fgRock(c,T,r,h*y,h,a,n,8,.6);fgOn(c,T,r,fn,12,h*(y+.07),-.55,s);};}
+// galhos grossos (tronco e raízes) com ramos() do Lote 2; nenhuma ponta passa de FGW
+function fgRoots(c,T,S){for(let i=0;i<S.length;i+=5){S[i]=Math.min(S[i],FGW-3-S[i+4]/2);S[i+2]=Math.min(S[i+2],FGW-3-S[i+4]/2);}segs(c,S,T[0],T[1],0);}
+// coluna irregular (chaminé, tronco em pé): de y1 (base) a y0, largura w afinando, borda tremida por hash
+function fgCol(c,T,r,x,y0,y1,w,k){c.beginPath();for(let s=-1;s<2;s+=2)for(let q=0;q<=8;q++){const t=s<0?q/8:1-q/8;c.lineTo(x+s*(w*(1-t*.4)/2+(r(k+q*2+(s>0))-.5)*w*.5)+Math.sin(t*5+k)*w*.25,y1+(y0-y1)*t);}c.arc(x,y0,w*.36,0,7);c.fillStyle=T[1];c.fill();}
+const FORE={
+  rio:{sd:104,sh:'#04201a',li:'#b4f2dc',la:.75,m:[
+    [(c,T,r,h)=>{c.beginPath();c.moveTo(-20,h*.02);c.quadraticCurveTo(8,h*.1,26,h*.4);c.lineWidth=30;c.strokeStyle=T[1];c.stroke(); // tronco caído: sai do barranco e se abre em raízes
+      const S=[];for(let i=0;i<3;i++)ramos(r,S,26-i*6,h*(.38+i*.03),3.05+i*.18+r(i)*.15,h*(.16+r(i+5)*.08),15-i*3,2,i*7+1,.5);fgRoots(c,T,S);},300],
+    [(c,T,r,h)=>{for(let i=0;i<13;i++){const a=-.12+r(i)*.62,L=h*(.4+r(i+20)*.6),w=3+r(i+40)*4,bx=-8+r(i+60)*18,tx=Math.min(FGW-4,bx+Math.sin(a)*L),ty=h-Math.cos(a)*L,cx=bx+Math.sin(a*.3)*L*.5,cy=h-L*.62; // capim alto: lâminas em leque, arqueadas
+      c.beginPath();c.moveTo(bx-w,h+2);c.quadraticCurveTo(cx-w*.6,cy,tx,ty);c.quadraticCurveTo(cx+w*.6,cy,bx+w,h+2);c.fillStyle=T[r(i+80)<.6?1:2];c.fill();}fgRock(c,T,r,h-60,h+12,30,7,8,.6);},280],
+    [(c,T,r,h)=>{const S=[];for(let i=0;i<5;i++)ramos(r,S,4+i*7,h*(.3+i*.07),2.95+r(i+3)*.25,h*(.18+r(i+7)*.08),13-i*1.6,2,i*9+3,.5);fgRock(c,T,r,0,h*.62,46,10,8,.55);fgRoots(c,T,S);},320]]}, // barranco com raízes
+  mar:{sd:29,sh:'#070b24',li:'#b8d4ff',la:.8,m:[[fgCoral(fl_ramificado,1.6,.3,44,10),300],[fgCoral(fl_leque,1.7,.42,50,8),280],[fgCoral(fl_esponja,1.9,.36,40,12),300]]},
+  gelo:{sd:94,sh:'#0a2944',li:'#e8f9ff',la:.95,m:[
+    [(c,T,r,h)=>{fgRock(c,T,r,0,h,50,4+r(1)*2|0,0,.35);fgFacet(c,T,r,h);},300], // bloco de gelo
+    [(c,T,r,h)=>{fgRock(c,T,r,h*.38,h,44,4,0,.4);fgOn(c,T,r,fl_cristais,6,h*.46,-.5,1.5);fgFacet(c,T,r,h);},300], // bloco com cristais
+    [(c,T,r,h)=>{fgRock(c,T,r,0,h*.56,40,4,0,.4);fgRock(c,T,k=>r(k+9),h*.4,h,50,5,0,.35);fgFacet(c,T,r,h);},330]]}, // blocos empilhados
+  abismo:{sd:17,sh:'#05030c',li:'#86eef0',la:.6,m:[
+    [(c,T,r,h)=>{fgRock(c,T,r,h*.3,h,46,14,12,.7);fgOn(c,T,r,fl_tubos,8,h*.38,-.1,1.7);},300], // rocha vulcânica com vermes-tubo
+    [(c,T,r,h)=>{for(let i=0;i<3;i++)fgCol(c,T,r,5+i*14+r(i)*4,h*(.04+r(i+4)*.16+i*.13),h,17-i*3.5,i*20);fgRock(c,T,r,h*.62,h+10,48,12,10,.7);},320], // chaminés
+    [(c,T,r,h)=>fgRock(c,T,r,0,h,48,16,16,.6),340]]}, // paredão vulcânico
+};
+let FGA=null; // folhas do mar atual (trocar de mar solta as anteriores)
+// no modo leve a folha fica na resolução da tela e a cópia espelhada pronta: o quadro só copia pixels inteiros (sem filtro nem escala)
+function foreSet(id){sprRes();const F=FORE[id],lo=lowfxOn(),R=lo?BRES:Math.min(2,BRES)*.7;let A=FGA;if(!A||A.id!==id||A.R!==R)A=FGA={id,R,s:[],sd:F.sd,snap:lo&&BRES===DPR*SCALE};
+  const i=A.s.length;if(i<F.m.length){const [fn,h]=F.m[i],r=k=>hash(F.sd*13+i*7.3+k*1.37),cw=Math.ceil((FGW+8)*R),ch=Math.ceil((h+FGP*2)*R),
+      a=mkCv(cw,ch),x=a.getContext('2d'),b=mkCv(cw,ch),y=b.getContext('2d'),o=mkCv(cw,ch),z=o.getContext('2d');
+    x.scale(R,R);x.translate(8,FGP);x.lineJoin=x.lineCap='round';fn(x,[F.sh,F.sh,mix(F.sh,F.li,.08),mix(F.sh,F.li,.14),mix(F.sh,F.li,.2),mix(F.sh,F.li,.26)],r,h);
+    // luz da água na borda: o recorte menos ele mesmo deslocado para fora e para baixo = só a faixa de cima e de dentro
+    y.drawImage(a,0,0);y.globalCompositeOperation='source-in';y.fillStyle=F.li;y.fillRect(0,0,cw,ch);y.globalCompositeOperation='destination-out';y.drawImage(a,-2.6*R,3.6*R);
+    x.setTransform(1,0,0,1,0,0);x.globalAlpha=F.la;x.globalCompositeOperation='source-atop';x.drawImage(b,0,0);
+    try{z.filter='blur('+(R*(lo?1.4:1.1)).toFixed(2)+'px)';}catch(e){}z.drawImage(a,0,0); // borda macia: desfoque uma vez só
+    const D=z.getImageData(0,0,cw,ch).data;let u0=cw,v0=ch,u1=0,v1=0; // recorte justo: o quadro não compõe a parte vazia
+    for(let v=0;v<ch;v+=2)for(let u=0;u<cw;u+=2)if(D[(v*cw+u)*4+3]>3){if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;v1=v;}
+    u0=Math.max(0,u0-2);v0=Math.max(0,v0-2);u1=Math.min(cw,u1+3);v1=Math.min(ch,v1+3);let mv=null;
+    if(A.snap){mv=mkCv(cw,ch);const m=mv.getContext('2d');m.translate(cw,0);m.scale(-1,1);m.drawImage(o,0,0);}
+    A.s.push({cv:o,mv,cw,sx:u0,sy:v0,sw:u1-u0,sh:v1-v0});}
+  return A;}
+function drawFore(c,sc,cam,ys,t){if(t<.6)return;const A=foreSet(sc.id),R=A.R,N=FORE[sc.id].m.length,sd=A.sd,top=ys+30,f=reducedMotion()?1:1.5,off=(cam+SKY)*f-SKY,hy=G.hy-cam,cast=G.phase!=='idle',
+    snap=A.snap&&!(G.shake>0)&&!(G.punch>0),XR=Math.round((W+8)*R);
+  c.save();if(top>0){c.beginPath();c.rect(0,top,W,H+20-top);c.clip();}if(snap)c.setTransform(1,0,0,1,0,0);
+  for(let k=Math.max(0,Math.floor((off+top-440)/FGS));k<=(off+H)/FGS;k++){const L=hash(k*3.1+sd);if(L<.1)continue; // às vezes nenhum
+    for(let side=0;side<2;side++){if(L<.86&&(L<.48)===!!side)continue; // um lado por hash (sequências do mesmo lado), às vezes os dois
+      const ks=k*2+side,s=A.s[hash(ks*5.3+sd)*N|0];if(!s)continue;
+      const y0=k*FGS+60+hash(ks*1.9+sd)*FGS*.45+(L>=.86&&side?130:0)-off-FGP,y=y0+s.sy/R;if(y>H||y+s.sh/R<top)continue;
+      let a=Math.min(1,(y0+FGP-top)/60+1);if(a<=0)continue; // passa da linha d'água: some aos poucos (opaca no resto: o pixel cheio é só cópia)
+      const dx=side?W-G.hx:G.hx;if(cast&&dx<FGW+44&&hy>y-30&&hy<y+s.sh/R+30)a*=.4+.6*Math.max(0,(dx-FGW)/44); // anzol perto: deixa ver o que está atrás
+      c.globalAlpha=a;
+      if(snap){const Y=Math.round(y0*R)+s.sy;if(side)c.drawImage(s.mv,s.cw-s.sx-s.sw,s.sy,s.sw,s.sh,XR-s.sx-s.sw,Y,s.sw,s.sh);else c.drawImage(s.cv,s.sx,s.sy,s.sw,s.sh,Math.round(-8*R)+s.sx,Y,s.sw,s.sh);}
+      else{if(side){c.save();c.translate(W,0);c.scale(-1,1);}c.drawImage(s.cv,s.sx,s.sy,s.sw,s.sh,s.sx/R-8,y,s.sw/R,s.sh/R);if(side)c.restore();}}}
+  c.restore();}
 /* ================= DESENHO: profundidade em camadas (Revisão visual, nível A) =================
    Maciços de longe e blocos da frente são caminhos (Path2D) montados uma vez por mar numa faixa de TILE u que se repete
    na vertical; por quadro só há fill de cor sólida, o que custa bem menos que compor imagens desfocadas sem GPU
    (medido: camadas de imagem custavam ~30% do quadro no Chromium sem GPU; Tribunal 2026-12-22).
-   longe (parallax .3, cor perto da água, borda de cima iluminada) -> paredes -> peixes -> perto (parallax 1.35, escura,
-   só nas faixas de NEARW u das bordas). Só o mar atual fica em cache. */
-const TILE=720,NEARW=30,DEPL=new Map(); // NEARW: a camada da frente nunca passa de 30 u (os seres circulam a partir de 30)
-const DEPC={rio:{far:'#0b3f3c',near:'#021712',ray:.55},mar:{far:'#0b2456',near:'#0a0622',ray:.5},gelo:{far:'#c4ecfa',near:'#06263d',ray:.3},abismo:{far:'#120a2c',near:'#010008',ray:.1}};
+   longe (parallax .3, cor perto da água, borda de cima iluminada) -> paredes -> peixes -> primeiro plano (drawFore, Lote 3,
+   no lugar dos antigos blocos escuros de 30 u). Só o mar atual fica em cache. */
+const TILE=720,DEPL=new Map();
+const DEPC={rio:{far:'#0b3f3c',ray:.55},mar:{far:'#0b2456',ray:.5},gelo:{far:'#c4ecfa',ray:.3},abismo:{far:'#120a2c',ray:.1}};
 function mkCv(w,h){const k=document.createElement('canvas');k.width=Math.max(1,Math.ceil(w));k.height=Math.max(1,Math.ceil(h));return k;}
 function depthLayers(sc){const key=sc.id+(lowfxOn()?'l':'');let L=DEPL.get(key);if(L)return L;
   DEPL.clear(); // só o mar atual fica em cache: trocar de mar solta o anterior (camadas e sprites dessaturados)
   for(const k in SPR)if(k.includes('~d'))delete SPR[k];
-  const id=sc.id,C=DEPC[id]||DEPC.rio,far=[],near=[];
+  const id=sc.id,C=DEPC[id]||DEPC.rio,far=[];
   // longe: maciços de rocha/coral/gelo saindo das laterais (até ~38% da largura); rim = só o contorno de cima, mais claro
   // ritmo irregular (Tribunal 2026-12-23): distância e lado por hash, com sequências do mesmo lado e às vezes um par quase na mesma altura
   const sd=id.length*13+id.charCodeAt(0);
@@ -1046,12 +1114,6 @@ function depthLayers(sc){const key=sc.id+(lowfxOn()?'l':'');let L=DEPL.get(key);
   const alg=new Path2D();if(id==='rio'||id==='mar')for(let i=0;i<8;i++){const side=hash(sd+i*2.9)<.5,x0=side?W-18-hash(i+20)*70:18+hash(i+20)*70,y0=hash(i+30)*(TILE-200)+190,hgt=70+hash(i+40)*110,sw=(hash(sd+i+48)-.5)*30;
     alg.moveTo(x0,y0);if(id==='rio')alg.bezierCurveTo(x0+sw,y0-hgt*.3,x0-sw,y0-hgt*.6,x0+sw/2,y0-hgt);
     else{alg.lineTo(x0,y0-hgt*.5);for(let k=0;k<3;k++){alg.moveTo(x0,y0-hgt*(.3+k*.18));alg.lineTo(x0+(hash(sd+i*3+k)<.5?-1:1)*(14+k*6),y0-hgt*(.55+k*.15));}}}
-  // perto: blocos escuros e lâminas nas bordas
-  for(let i=0,y0=hash(sd+90)*60,side=hash(sd+89)<.5?1:0;y0<TILE-20&&i<10;i++){const hs=hash(sd+i*4.3+93);side=hs<.4?side:1-side;
-    const hgt=160+hash(i+91)*120,reach=(NEARW-12)*(.6+hash(i+92)*.4),ex=side?W+6:-6,p=new Path2D(),st=new Path2D();p.moveTo(ex,y0);
-    for(let k=0;k<=6;k++){const q=k/6,x=Math.sin(q*Math.PI)*reach+(hash(i*7+k)-.5)*6;p.lineTo(side?W-x:x,y0+q*hgt);}p.lineTo(ex,y0+hgt);p.closePath();
-    if(id!=='gelo')for(let k=0;k<2;k++){const bx=side?W-6-k*7:6+k*7,by=y0+hgt*(.35+k*.3),dx=(side?-1:1)*(NEARW-16);st.moveTo(bx,by);st.quadraticCurveTo(bx+dx,by-40,bx+dx*.55,by-90);}
-    near.push({p,st,y0:y0-100,y1:y0+hgt+4});y0+=50+hash(sd+i*3.1+99)*140;}
   // Visual V1 (B2): cardumes de ambiente em 2 planos (longe: silhuetas escuras bem desfocadas; meio: prateados, pouco
   // desfocados). Pequenos sprites pré-desenhados, translúcidos e sem interação: enchem o meio da tela de vida e de profundidade.
   const sch=[[],[]],SC=SCH[id]||SCH.rio,R=lowfxOn()?.5:1;
@@ -1064,7 +1126,7 @@ function depthLayers(sc){const key=sc.id+(lowfxOn()?'l':'');let L=DEPL.get(key);
     const cv=mkCv(raw.width,raw.height),cx2=cv.getContext('2d');try{cx2.filter='blur('+((pl?.7:1.5)*res)+'px)';}catch(e){}cx2.drawImage(raw,0,0);
     const fl=mkCv(cv.width,cv.height),fx2=fl.getContext('2d');fx2.translate(cv.width,0);fx2.scale(-1,1);fx2.drawImage(cv,0,0);
     sch[pl].push({cv,fl,w:bw,h:bh,y:TILE*(i+.25+hash(sd+1)*.4)/2,dir:hash(sd+2)<.5?-1:1,spd:(pl?11:6)+hash(sd+3)*6,x0:hash(sd+4)*(W+bw)});}
-  DEPL.set(key,L={far,alg,near,sch,ray:null,C,rimC:mix(C.far,'#ffffff',id==='gelo'?.6:.35)});return L;}
+  DEPL.set(key,L={far,alg,sch,ray:null,C,rimC:mix(C.far,'#ffffff',id==='gelo'?.6:.35)});return L;}
 const SCH={rio:{far:'#06302b',mid:'#b9e4dc',belly:'#ecfff9'},mar:{far:'#04173a',mid:'#a9cbe8',belly:'#f0f8ff'},gelo:{far:'#08324d',mid:'#d6f1ff',belly:'#ffffff'},abismo:{far:'#07041a',mid:'#6fd8cf',belly:'#c9fff7'}};
 // plano do meio (atrás das paredes e dos peixes do jogo): cardumes e bokeh
 function drawMid(c,sc,cam,ys,t){const L=depthLayers(sc),al=sc.id==='abismo'?[.45,.7]:[.38,.72];
@@ -1092,12 +1154,6 @@ function drawFar(c,sc,cam,ys,d0,t,sy){const L=depthLayers(sc),a=(sc.id==='gelo'?
   if(sc.id==='rio'||sc.id==='mar'){c.strokeStyle=L.C.far;c.lineWidth=sc.id==='rio'?4:6;const off=cam*.3;for(let k=Math.floor((off+ys-TILE)/TILE);k<=Math.floor((off+H)/TILE);k++){c.save();c.translate(0,k*TILE-off);c.stroke(L.alg);c.restore();}}
   if(!WATER.ok&&d0<80){const ra=L.C.ray*Math.max(0,1-d0/80);if(ra>.01){c.globalCompositeOperation='lighter';c.globalAlpha=ra*(.75+Math.sin(t*.7)*.25);c.drawImage(rayLayer(L),Math.sin(t*.23)*14,sy+8,W,560);c.globalCompositeOperation='source-over';}}
   c.restore();c.globalAlpha=1;}
-// camada da frente (depois dos peixes)
-function drawNear(c,sc,cam,ys,t){const L=depthLayers(sc);
-  c.save();c.beginPath();c.rect(0,ys+30,NEARW,H);c.rect(W-NEARW,ys+30,NEARW,H);c.clip();c.globalAlpha=.85;c.fillStyle=L.C.near;c.strokeStyle=L.C.near;c.lineWidth=5;c.lineCap='round';
-  tiles(c,L.near,cam,1.35,ys+30,q=>{c.fill(q.p);c.stroke(q.st);});c.restore();
-}
-
 const WALLG=new Map(),BUBG=[];let SURFG=null;
 function drawUnder(c,sc,cam,sy,t){
   const y0=Math.max(sy,0),d0=Math.max(0,cam)/PPM;
@@ -1179,8 +1235,6 @@ function draw(){
   if(WATER.ok){c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);c.restore();WATER.render({cam,H,W,t:G.rt,c0:sc.water[0],c1:sc.water[1],scene:S.scene,hx:G.hx,hy:cast?G.hy-cam:H*.5});}
   else{const g=c.createLinearGradient(0,Math.max(0,sy),0,H);g.addColorStop(0,wmix(d0));g.addColorStop(.6,wmix(d0+(d1-d0)*.6));g.addColorStop(1,mix(wmixH(sc,d1),'#000814',.3));c.fillStyle=g;c.fillRect(-12,Math.max(-12,sy),W+24,H+24);}
   drawUnder(c,sc,cam,sy,t);
-  c.textAlign='left';c.font=depthFont();
-  for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.22)';c.fillRect(34,y,18,1.5);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
   {const y=G.maxPx-cam;if(y<H+20){if(!LIMG){LIMG=c.createLinearGradient(0,0,0,60);LIMG.addColorStop(0,'rgba(0,0,0,.15)');LIMG.addColorStop(1,'rgba(0,0,0,.6)');}c.save();c.translate(0,y);c.fillStyle=LIMG;c.fillRect(0,0,W,H);c.restore();c.textAlign='center';txt(c,'LIMITE DA VARA',W/2,y+22,14,'#ffd23f','rgba(0,0,0,.6)');}}
   const dim=G.phase==='down'&&!canBite(); // peixes que não podem ser pegos agora passam esmaecidos
   for(const e of G.ents){if(e.dead)continue;const y=eY(e)-cam;if(y<-80||y>H+80||y<sy+24)continue;
@@ -1194,7 +1248,11 @@ function draw(){
     c.restore();}
   const dm=(d0+d1)/2,da=Math.min(sc.id==='abismo'?.72:.62,Math.max(0,(dm-(sc.id==='abismo'?20:55))/260));
   if(da>0.01){const cx=cast?G.hx:W/2,cy=cast?G.hy-cam:H/2,dg=DARKG||(DARKG=(()=>{const g=c.createRadialGradient(0,0,60,0,0,330);g.addColorStop(0,'rgba(0,4,18,0)');g.addColorStop(1,'rgba(0,4,18,1)');return g;})());c.save();c.translate(cx,cy);c.globalAlpha*=da;c.fillStyle=dg;c.fillRect(-12-cx,-12-cy,W+24,H+24);c.restore();}
-  drawNear(c,sc,cam,Math.max(sy+26,-16),t);
+  drawFore(c,sc,cam,Math.max(sy+26,-16),t);
+  // marcas de profundidade por cima do primeiro plano (Lote 3), esmaecidas no escuro como antes
+  c.textAlign='left';c.font=depthFont();c.globalAlpha=1-da*.6;
+  for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.22)';c.fillRect(34,y,18,1.5);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
+  c.globalAlpha=1;
   if(sy>-110){
     drawSky(c,sy,t);
     c.fillStyle=sceneC(sc).foam;c.beginPath();c.moveTo(0,sy+14);for(let x=0;x<=W;x+=10)c.lineTo(x,sy-4+Math.sin(t*1.6+x*.045)*3);c.lineTo(W,sy+14);c.closePath();c.fill();
