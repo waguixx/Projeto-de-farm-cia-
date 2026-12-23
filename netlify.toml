@@ -1,0 +1,8 @@
+# Netlify: importe o repositório (Base directory vazio) e ele faz o build sozinho.
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
