@@ -328,15 +328,18 @@ function startCast(){
   if(downCap()<cap()&&(S.tutDc||0)<3){S.tutDc=(S.tutDc||0)+1;G.dcTip=true;}else G.dcTip=false;
   {const L=G.ents.find(e=>e.legend&&!e.dead);if(L)banner('<b>SONAR: '+L.def.name+' a '+Math.round(L.y/PPM)+'\u00a0m!</b>Desça até lá para o duelo.',2600);}
   if(!S.tut){G.ents=G.ents.filter(e=>e.y>400);G.tutor=ent({kind:'cut',x:TIPX,y:290,vx:0,base:20,r:15,ph:0,z:1,face:1});G.ents.push(G.tutor);}
-  $('nav').style.display='none';snd('cast');splash(TIPX);
+  $('nav').style.display='none';idleBtns(false);snd('cast');splash(TIPX);
 }
+// Presentes, Desafio e Ajustes só agem parados (G.phase==='idle'); na pescaria só tapavam o topo, de onde vêm os perigos,
+// e engoliam o toque. visibility (e não display) para não mexer no layout do HUD. O botão de moedas fica: é o destino delas.
+function idleBtns(on){for(const k of ['gift','desafio','cfgbtn'])$(k).style.visibility=on?'':'hidden';}
 function goUp(){if(G.phase==='down'&&!G.tutPause){G.phase='up';G.dive=false;G.diveT=0;snd('reel');}}
 function endCast(total){
   // seca de chefão (Lote 5): conta descidas que podiam ter chefão e não tiveram duelo; a Pesca do Dia não entra
   if(G.mode!=='daily'&&depthMax()>=SCENES[S.scene].leg.min+5&&!G.hadDuel)S.legDry=Math.min(99,(S.legDry||0)+1);
   if(G.mode==='daily'){ensureDaily();S.daily.tries++;if((total||0)>S.daily.best){S.daily.best=total||0;S.daily.scene=S.scene;}}
   AUDIO.setIntensity(0);G.mode=null;G.phase='idle';G.hy=0;G.hx=TIPX;G.stun=0;G.tutPause=false;G.rev=0;G.duel=null;genEnts();
-  $('nav').style.display='flex';S.casts++;IN().c++;G.boost={};checkAch();updateHud();save();
+  $('nav').style.display='flex';idleBtns(true);S.casts++;IN().c++;G.boost={};checkAch();updateHud();save();
   if(S.casts>=12&&!S.starter&&!S.starterSeen){S.starterSeen=true;S.coinDot=true;$('cdot').style.display='block';save();}
 }
 let legCard=null;
@@ -768,7 +771,7 @@ function drawEel(c,t){
   eye3d(c,21,pts[8][1]-2,3.2,true,'#9a6a00');
   if(Math.sin(t*14)>-.2){c.strokeStyle='#fff59d';c.lineWidth=2.2;for(let k=0;k<3;k++){const a=t*3+k*2.1,r0=14,r1=25;c.beginPath();c.moveTo(Math.cos(a)*r0,Math.sin(a)*r0*.6);c.lineTo(Math.cos(a+.25)*(r0+5),Math.sin(a+.25)*(r0+5)*.6);c.lineTo(Math.cos(a-.1)*r1,Math.sin(a-.1)*r1*.6);c.stroke();}glow(c,0,0,4,26,'rgba(255,245,150,.25)');}
 }
-const SHARK=[{top:'#4f6a78',mid:'#7a93a0',bel:'#eef2f4',fin:'#5b7887',ol:'#2c3e48'},{top:'#2b2640',mid:'#4b4468',bel:'#857da8',fin:'#3a3456',ol:'#120f22'}];
+const SHARK=[{top:'#4f6a78',mid:'#7a93a0',bel:'#eef2f4',fin:'#5b7887',ol:'#2c3e48'},{top:'#2b2640',mid:'#4b4468',bel:'#857da8',fin:'#3a3456',ol:'#ff4646'}]; // tubarão escuro (Abismo): contorno no vermelho de perigo (~6:1 contra o fundo; antes ~1,1:1)
 function drawShark(c,t,dark){
   const k=SHARK[dark?1:0];
   const wag=Math.sin(t*8);c.lineJoin='round';c.lineWidth=2;c.strokeStyle=k.ol;c.fillStyle=k.fin;
@@ -1183,7 +1186,12 @@ function draw(){
   for(let m=Math.max(10,Math.ceil(d0/10)*10);m<d1;m+=10){const y=m*PPM-cam;c.fillStyle='rgba(255,255,255,.22)';c.fillRect(34,y,18,1.5);c.fillStyle='rgba(255,255,255,.55)';c.fillText(m+' m',36,y-3);}
   {const y=G.maxPx-cam;if(y<H+20){if(!LIMG){LIMG=c.createLinearGradient(0,0,0,60);LIMG.addColorStop(0,'rgba(0,0,0,.15)');LIMG.addColorStop(1,'rgba(0,0,0,.6)');}c.save();c.translate(0,y);c.fillStyle=LIMG;c.fillRect(0,0,W,H);c.restore();c.textAlign='center';txt(c,'LIMITE DA VARA',W/2,y+22,14,'#ffd23f','rgba(0,0,0,.6)');}}
   const dim=G.phase==='down'&&!canBite(); // peixes que não podem ser pegos agora passam esmaecidos
-  for(const e of G.ents){if(e.dead)continue;const y=eY(e)-cam;if(y<-80||y>H+80||y<sy+24)continue;
+  // Lote 4a-1 (Tribunal 2026-12-23): 2 passadas. Peixes, depois a vinheta do fundo, depois os perigos por cima dela,
+  // para o perigo nunca sumir no escuro (no Abismo o tubarão escuro ficava ~1,1:1 contra o fundo).
+  const dm=(d0+d1)/2,da=Math.min(sc.id==='abismo'?.72:.62,Math.max(0,(dm-(sc.id==='abismo'?20:55))/260));
+  for(let ps=0;ps<2;ps++){
+  if(ps&&da>0.01){const cx=cast?G.hx:W/2,cy=cast?G.hy-cam:H/2,dg=DARKG||(DARKG=(()=>{const g=c.createRadialGradient(0,0,60,0,0,330);g.addColorStop(0,'rgba(0,4,18,0)');g.addColorStop(1,'rgba(0,4,18,1)');return g;})());c.save();c.translate(cx,cy);c.globalAlpha*=da;c.fillStyle=dg;c.fillRect(-12-cx,-12-cy,W+24,H+24);c.restore();}
+  for(const e of G.ents){if(e.dead||(e.kind!=='fish')!==!!ps)continue;const y=eY(e)-cam;if(y<-80||y>H+80||y<sy+24)continue;
     c.save();c.translate(e.x,y);
     if(e.legend)glow(c,0,0,10,q4(72+Math.sin(t*5)*8),'rgba(255,214,70,.55)');else if(e.gold)glow(c,0,0,4,34,'rgba(255,226,110,.5)');
     if(e===G.tutor&&G.tutPause){c.strokeStyle='rgba(255,82,82,'+(.55+Math.sin(G.rt*8)*.4)+')';c.lineWidth=4;c.beginPath();c.arc(0,4,32+Math.sin(G.rt*8)*4,0,7);c.stroke();}
@@ -1191,9 +1199,7 @@ function draw(){
     c.scale(fs*z,z);
     if(e.kind==='fish'){c.rotate(Math.cos(t*1.7+e.ph)*.07);const dd=dim&&!e.legend;drawFish(c,dd&&!e.def.junk?dimDef(e.def):e.def,e.gold,t*(e.scare>0?2.2:1)+e.ph,dd&&e.def.junk);}
     else{if(e.cool>0)c.globalAlpha=.45;drawHazard(c,e,t);}
-    c.restore();}
-  const dm=(d0+d1)/2,da=Math.min(sc.id==='abismo'?.72:.62,Math.max(0,(dm-(sc.id==='abismo'?20:55))/260));
-  if(da>0.01){const cx=cast?G.hx:W/2,cy=cast?G.hy-cam:H/2,dg=DARKG||(DARKG=(()=>{const g=c.createRadialGradient(0,0,60,0,0,330);g.addColorStop(0,'rgba(0,4,18,0)');g.addColorStop(1,'rgba(0,4,18,1)');return g;})());c.save();c.translate(cx,cy);c.globalAlpha*=da;c.fillStyle=dg;c.fillRect(-12-cx,-12-cy,W+24,H+24);c.restore();}
+    c.restore();}}
   drawNear(c,sc,cam,Math.max(sy+26,-16),t);
   if(sy>-110){
     drawSky(c,sy,t);
@@ -1248,7 +1254,7 @@ function draw(){
   c.textAlign='center';
   if(!cast&&SPLASH.style.display!=='none'){/* splash na frente: sem dica do tutorial por trás (Lote 9) */}
   else if(!cast){
-    c.globalAlpha=.7+Math.sin(G.rt*4)*.3;txt(c,G.mode==='daily'?'PESCA DO DIA: TOQUE!':'TOQUE PARA PESCAR',W/2,sy+112,26,G.mode==='daily'?'#ffd23f':'#fff','#0b3a4a');c.globalAlpha=1;
+    c.globalAlpha=.85+Math.sin(G.rt*4)*.15;txt(c,G.mode==='daily'?'PESCA DO DIA: TOQUE!':'TOQUE PARA PESCAR',W/2,sy+112,26,G.mode==='daily'?'#ffd23f':'#fff','#0b3a4a');c.globalAlpha=1;
     const pr=(G.rt%1.1)/1.1;c.strokeStyle='rgba(255,255,255,'+(1-pr)+')';c.lineWidth=3;c.beginPath();c.arc(W/2,sy+152,8+pr*22,0,7);c.stroke();hand(c,W/2+6,sy+174-Math.abs(Math.sin(G.rt*5.7))*8,1.4);
     {const st=evStrip(c);if(st){const y0=64+TOPU;c.fillStyle='rgba(4,26,40,.55)';rr(c,W/2-st.w/2,y0,st.w,st.h,11);c.fill();st.lines.forEach((l,i)=>txt(c,l[0],W/2,y0+15+i*st.lh,st.z,l[1],'#0b3a4a'));}
     const ar=ITEMS.filter(it=>G.arm[it.k]&&S.items[it.k]>0).map(it=>it.n);if(ar.length&&G.mode!=='daily')txt(c,'ATIVO: '+ar.join(' + ').toUpperCase(),W/2,sy+212,fz(12),'#7ef0ff','#0b3a4a');}
