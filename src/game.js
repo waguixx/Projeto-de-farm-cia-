@@ -933,16 +933,93 @@ function drawSky(c,sy,t){
 }
 function wallX(wy,side,amp,base){const n=Math.sin(wy*.013+side*40)*.5+Math.sin(wy*.031+2+side*9)*.3+Math.sin(wy*.0071+5)*.2;return(base+amp*n)*Math.max(0,Math.min(1,(wy-30)/120));}
 function wallPath(c,side,ys,cam,f,base,amp,off){const e=side?W+2:-2;c.beginPath();c.moveTo(e,ys);for(let y=ys;y<=H+16;y+=14){const wx=wallX(y+cam*f+off,side,amp,base);c.lineTo(side?W-wx:wx,y);}c.lineTo(e,H+16);c.closePath();}
-function plant(c,x,y,dir,id,h,t){
-  c.lineCap='round';
-  if(id==='rio'){for(let i=0;i<3;i++){c.strokeStyle=i%2?'#2e7d32':'#66bb6a';c.lineWidth=4;const sw=Math.sin(t*1.6+h*9+i)*6;c.beginPath();c.moveTo(x,y+i*4);c.quadraticCurveTo(x+dir*(10+i*6),y-12-i*6,x+dir*(14+i*7)+sw,y-30-i*12-h*14);c.stroke();}}
-  else if(id==='mar'){const col=h>.5?'#ff7aa8':'#ffa552';c.strokeStyle=shade(col,-.25);c.fillStyle=shade(col,.4);c.lineWidth=6;
-    for(let i=0;i<3;i++){const ex=x+dir*(12+i*8),ey=y-10-i*13-h*8;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+dir*8,y-4-i*6,ex,ey);c.stroke();c.strokeStyle=col;c.lineWidth=3.5;c.stroke();c.lineWidth=6;c.strokeStyle=shade(col,-.25);c.beginPath();c.arc(ex,ey,3.8,0,7);c.fill();}}
-  else if(id==='gelo'){c.fillStyle='rgba(214,244,255,.85)';c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=1.5;
-    for(let i=0;i<3;i++){const cx=x+dir*(6+i*8),cy=y-i*12,s=7+h*7-i;c.beginPath();c.moveTo(cx,cy-s*1.6);c.lineTo(cx+s*.6,cy);c.lineTo(cx,cy+s*.7);c.lineTo(cx-s*.6,cy);c.closePath();c.fill();c.stroke();}}
-  else{for(let i=0;i<3;i++){const ex=x+dir*(8+i*7),ey=y-14-i*10-h*10+Math.sin(t*2+i+h*5)*2;c.strokeStyle='rgba(120,90,180,.9)';c.lineWidth=3.5;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+dir*4,y-8,ex,ey);c.stroke();
-      glow(c,ex,ey,0,7,'rgba(110,255,235,1)',.55+Math.sin(t*3+i+h*9)*.3);c.fillStyle='#b9fff4';c.beginPath();c.arc(ex,ey,1.8,0,7);c.fill();}}
-}
+/* ================= DESENHO: flora das paredes (Tribunal 2026-12-23, Lote 2) =================
+   Antes: um molde só por mar, a cada 110 u e alternando o lado (k&1): "posicionado por código". Agora cada mar tem o seu
+   vocabulário (Rio: alga, junco, fita; Mar: coral-leque, coral ramificado, anêmona, esponja; Gelo: cristais, kelp,
+   anêmona-branca; Abismo: vermes-tubo, lírios-do-mar, corais de luz), 2 tons por molde e escala, inclinação, espessura e
+   transparência por hash. Os moldes são desenhados uma vez numa folha (atlas) só do mar atual; por quadro é só drawImage com
+   transformação (recorte justo de cada célula), em cachos de 2–4 plantas, 70–370 u entre cachos e lado sorteado (às vezes os
+   dois, às vezes nenhum). Rodada 2 do revisor cego: toda planta nasce da borda da rocha, para fora/para cima (±14°), nunca solta. Tudo por hash (o mesmo lugar em toda partida) e nada alocado por quadro. Cores mais baixas que as dos
+   seres e ~12 plantas por tela: a flora é fundo (e o leve 4x não sente). */
+const FCW=86,FCH=108,FX0=-22,FY0=-98,FCELL=220; // célula do atlas em u: base em (0,0), cresce para cima (-y) e para dentro (+x)
+// traço com contorno (como os peixes): contorno escuro mais largo e a cor por cima do caminho atual
+function st2(c,w,o,col){c.lineWidth=w+2;c.strokeStyle=o;c.stroke();c.lineWidth=w;c.strokeStyle=col;c.stroke();}
+function dot(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill();}
+// galhos por recursão (só na montagem do atlas): segmentos x0,y0,x1,y1,largura
+function ramos(r,S,x,y,a,L,w,d,k,spr){const x1=x+Math.sin(a)*L,y1=y-Math.cos(a)*L;S.push(x,y,x1,y1,w);if(d<=0)return;
+  const n=r(k)<.3?3:2;for(let i=0;i<n;i++)ramos(r,S,x1,y1,a+(i-(n-1)/2)*spr*(.7+r(k+i*3+1)*.6)+(r(k+i*5+2)-.5)*.3,L*(.6+r(k+i*7+3)*.3),w*.7,d-1,k*4+i+1,spr);}
+// contorno de todos os segmentos e depois a cor (as juntas ficam limpas)
+function segs(c,S,o,col,dw){for(let p=0;p<2;p++){c.strokeStyle=p?col:o;for(let i=0;i<S.length;i+=5){c.lineWidth=S[i+4]+(p?0:dw);c.beginPath();c.moveTo(S[i],S[i+1]);c.lineTo(S[i+2],S[i+3]);c.stroke();}}}
+// encolhe (em volta da base) o que sairia da célula: galhos por recursão variam muito de tamanho
+function fit(c,S,T,dw){let k=1;for(let i=2;i<S.length;i+=5)k=Math.min(k,(FX0+FCW-6)/Math.max(1,S[i]),(-FX0-6)/Math.max(1,-S[i]),(-FY0-6)/Math.max(1,-S[i+1])); // basta a ponta de cada galho
+  c.scale(k,k);segs(c,S,T[0],T[1],dw);}
+// moldes: f(c, T = [contorno, cor, luz, mais luz, destaque, luz do destaque], r = sorteio do molde)
+// alga: fios que saem da parede para fora e sobem (a mesma ideia das algas antigas do Rio, agora com contorno e sorteio)
+function fl_alga(c,T,r){for(let i=0,n=3+r(0)*3|0;i<n;i++){const L=40+r(i+1)*50,bx=(r(i+7)-.5)*6;
+    c.beginPath();c.moveTo(bx,1);c.quadraticCurveTo(bx+8+r(i+3)*16,-L*.2,bx+10+r(i+5)*16,-L);st2(c,2.6+r(i+9)*1.8,T[0],T[1+(i&1)]);}}
+function fl_junco(c,T,r){for(let i=0,n=4+r(0)*4|0;i<n;i++){const a=-.12+r(i+1)*.4,L=34+r(i+9)*44,w=2.4+r(i+17)*2.2,bx=(r(i+25)-.5)*10,ca=a*(.3+r(i+33)*.5),cx=bx+Math.sin(ca)*L*.55,cy=-Math.cos(ca)*L*.55;
+    c.beginPath();c.moveTo(bx-w,1);c.quadraticCurveTo(cx-w/2,cy,bx+Math.sin(a)*L,-Math.cos(a)*L);c.quadraticCurveTo(cx+w/2,cy,bx+w,1);c.fillStyle=T[1+(r(i+41)<.5)];c.fill();c.lineWidth=1.1;c.strokeStyle=T[0];c.stroke();}}
+function fl_leque(c,T,r){const S=[];ramos(r,S,0,0,.3+r(1)*.3,14+r(2)*5,3,3,5,.65);fit(c,S,T,1.6); // gorgônia: leque de galhos finos
+  for(let i=0;i<S.length;i+=5)if(S[i+4]<1.2)dot(c,S[i+2],S[i+3],1.1,T[2]);}
+function fl_ramificado(c,T,r){const S=[];ramos(r,S,0,0,.15+r(1)*.3,13+r(3)*6,6,2,10,.95);if(r(4)<.6)ramos(r,S,5,1,.8+r(2)*.3,9+r(5)*5,4.6,1,50,.9);fit(c,S,T,2.4);
+    for(let i=0;i<S.length;i+=5)if(S[i+4]<3.3)dot(c,S[i+2],S[i+3],S[i+4]*.55,T[2]);}
+// tufo: n hastes curvas saindo de (x,y), em leque de a0 a a0+da; ponta com bolinha (e brilho, se g). O caminho já vem aberto
+function tufo(c,T,r,x,y,n,a0,da,L0,Lr,bw,w,rd,col,g){const P=[];for(let i=0;i<n;i++){const q=i/(n-1),a=a0+q*da+(r(i+10)-.5)*.3,L=L0+r(i+30)*Lr,cu=a+(r(i+50)-.5)*1.2,bx=x+(q-.5)*bw,ex=bx+Math.sin(a)*L,ey=y-Math.cos(a)*L*.9;
+    c.moveTo(bx,y);c.quadraticCurveTo(bx+Math.sin(cu)*L*.6,y-Math.cos(cu)*L*.6,ex,ey);P.push(ex,ey);}
+  st2(c,w,T[0],T[1]);for(let i=0;i<P.length;i+=2){dot(c,P[i],P[i+1],rd,col);if(g)glow(c,P[i],P[i+1],0,g,T[4],.6);}}
+function fl_anemona(c,T,r){const h=8+r(1)*8,tx=(r(2)-.3)*4,ty=-h;
+    c.beginPath();c.moveTo(-6,1);c.quadraticCurveTo(-5,-h/2,tx-5,ty);c.lineTo(tx+5,ty);c.quadraticCurveTo(5,-h/2,6,1);c.fillStyle=T[4];c.fill();c.lineWidth=1.3;c.strokeStyle=T[0];c.stroke();
+    c.beginPath();tufo(c,T,r,tx,ty+1,10+r(3)*6|0,-1.2,2.4,9,7,8,2.6,1.6,T[3]);}
+function fl_esponja(c,T,r){const hs=[];for(let i=0,n=2+r(0)*3|0;i<n;i++)hs.push([12+r(i+5)*16,i]);hs.sort((a,b)=>b[0]-a[0]); // vasos: as mais altas atrás
+    for(const [h,i] of hs){const bx=-2+i*8+(r(i+1)-.5)*4,w=4+r(i+9)*3,tx=bx+(r(i+13)-.4)*6,ty=-h,f=w*(1.1+r(i+17)*.3);
+      c.beginPath();c.moveTo(bx-w,1);c.bezierCurveTo(bx-w*1.7,-h*.35,tx-f*1.2,-h*.7,tx-f,ty);c.lineTo(tx+f,ty);c.bezierCurveTo(tx+f*1.2,-h*.7,bx+w*1.7,-h*.35,bx+w,1);c.fillStyle=T[1];c.fill();c.lineWidth=1.3;c.strokeStyle=T[0];c.stroke();
+      c.beginPath();c.ellipse(tx,ty,f,f*.38,0,0,7);c.fillStyle=T[2];c.fill();c.stroke();c.beginPath();c.ellipse(tx,ty+.4,f*.7,f*.22,0,0,7);c.fillStyle=T[0];c.fill();}} // borda clara e boca escura
+function fl_cristais(c,T,r){for(let j=0,n=3+r(0)*4|0;j<n;j++){const k=n-1-j,a=-.3+r(k+1)*1.2,L=16+r(k+5)*(k?22:28),w=3.5+r(k+9)*4,bx=r(k+13)*12,ux=Math.sin(a),uy=-Math.cos(a),m=.62+r(k+17)*.15,
+      X=(t,s)=>bx+ux*L*t-uy*w*s,Y=(t,s)=>uy*L*t+ux*w*s; // maiores atrás; face clara e face escura
+    for(let s=-1;s<2;s+=2){c.beginPath();c.moveTo(X(0,s*.8),Y(0,s*.8));c.lineTo(X(m,s),Y(m,s));c.lineTo(X(1,0),Y(1,0));c.lineTo(X(0,0),Y(0,0));c.fillStyle=T[s<0?2:1];c.fill();c.lineWidth=1.2;c.strokeStyle=T[0];c.stroke();}}}
+function fl_kelp(c,T,r,k=1.35){for(let i=0,n=1+r(0)*3|0;i<n;i++){const L=50+r(i+1)*36,a=Math.sin(r(i+3)*.25)*L,b=(r(i+5)*.5-.25)*L*.3,ph=r(i+7)*6,X=(q,s)=>(i-(n-1)/2)*5+a*q+b*q*q+s*k*(1.2+4.6*Math.sin(Math.PI*Math.min(1,q*1.12)))*(1+.25*Math.sin(q*17+ph));
+      c.beginPath();for(let k=0;k<33;k++){const q=Math.abs(16-k)/16;c.lineTo(X(q,k<16?-1:1),-L*q);}c.fillStyle=T[1];c.fill();c.lineWidth=1.2;c.strokeStyle=T[0];c.stroke(); // fita ondulada
+      c.beginPath();for(let k=1;k<16;k++)c.lineTo(X(k/16,0),-L*k/16);c.lineWidth=.9;c.strokeStyle=T[2];c.stroke();}} // sem a bolinha (vesícula): em tamanho pequeno parecia um olho
+function fl_tubos(c,T,r){const hs=[];for(let i=0,n=3+r(0)*4|0;i<n;i++)hs.push([16+r(i+5)*40,i]);hs.sort((a,b)=>b[0]-a[0]);
+    for(const [h,i] of hs){const bx=(r(i+1)-.3)*14,w=3.2+r(i+9)*2,a=(r(i+17)-.3)*.35,tx=bx+Math.sin(a)*h,ty=-Math.cos(a)*h;
+      c.beginPath();c.moveTo(bx,1);c.quadraticCurveTo(bx+Math.sin(a)*h*.3+(r(i+13)-.5)*6,-h/2,tx,ty);st2(c,w,T[0],T[1]);
+      c.save();c.translate(tx,ty-w*1.2);c.rotate(a);c.beginPath();c.ellipse(0,0,w*.95,w*1.7,0,0,7);c.fillStyle=T[4];c.fill();c.lineWidth=1;c.strokeStyle=T[0];c.stroke();c.restore();}}
+function fl_lirios(c,T,r){const L=26+r(1)*26,a=.05+r(2)*.35,b=(r(3)-.5)*.6,tx=Math.sin(a)*L+b*8,ty=-L;c.beginPath();c.moveTo(0,1);c.quadraticCurveTo(Math.sin(a)*L*.3+b*10,-L/2,tx,ty);
+    tufo(c,T,r,tx,ty,5+r(4)*4|0,-1.4,2.8,9,9,0,1.7,1.4,T[5],6);glow(c,tx,ty,0,11,T[4],.27);}
+function fl_luz(c,T,r){c.beginPath();tufo(c,T,r,0,1,3+r(0)*4|0,-.25,1,14,26,8,2.6,2.2,T[5],7.5);}
+// por mar: [molde, balanço, inclinação, escala, 2 tons "cor/destaque" (#rgb), brilho que pulsa]
+const FLORA={
+  rio:{sd:84,m:[[fl_alga,.07,0,1.25,'383 5a4'],[fl_junco,.06,.2,1.05,'483 6a3'],[(c,T,r)=>fl_kelp(c,T,r,.6),.07,.1,1.15,'4a5 7a4']]}, // alga, junco e fita (valisnéria)
+  mar:{sd:19,m:[[fl_leque,0,.3,1.15,'859 a53'],[fl_ramificado,0,.3,1,'c75 a68'],[fl_anemona,.05,.3,1,'5a8/366 d74/842'],[fl_esponja,0,.15,1.1,'c94 759']]},
+  gelo:{sd:50,m:[[fl_cristais,0,.3,1,'9ce cef'],[fl_kelp,.07,.1,1.05,'785 674'],[fl_anemona,.04,.3,1,'cdd/89a da8/a65']]},
+  abismo:{sd:53,m:[[fl_tubos,0,.2,1,'dcc/c32 eee/b38'],[fl_lirios,.05,.25,1.05,'75a/6fe 958/f8e',1],[fl_luz,.04,.3,1,'36a/cf6 948/fb5',1]]},
+};
+let FLA=null; // atlas do mar atual (um só: trocar de mar solta o anterior)
+function floraAtlas(id){sprRes();const R=Math.min(2,BRES)*1.1,A=FLA;if(A&&A.id===id&&A.R===R){const i=A.k,{cw,ch}=A;if(i<A.n){A.k++;
+    // recorte justo de uma célula por quadro (o desenho ocupa ~1/3 dela): sem GPU, o custo do quadro é a área composta
+    const ox=(i&1)*cw,oy=(i>>1)*ch,D=A.x.getImageData(ox,oy,cw,ch).data;let a=cw,b=ch,e=0,f=0;
+    for(let v=0;v<ch;v+=2)for(let u=0;u<cw;u+=2)if(D[(v*cw+u)*4+3]>6){if(b>v)b=v;f=v;if(a>u)a=u;if(e<u)e=u;}
+    a=Math.max(0,a-2);b=Math.max(0,b-2);e=Math.min(cw,e+3)-a;f=Math.min(ch,f+3)-b;A.B.splice(i*8,8,ox+a,oy+b,e,f,FX0+a/R,FY0+b/R,e/R,f/R);}
+    return A;}
+  const M=FLORA[id],n=M.m.length*2,cw=Math.ceil(FCW*R),ch=Math.ceil(FCH*R),cv=mkCv(2*cw,n/2*ch),x=cv.getContext('2d',{willReadFrequently:true}),B=[];x.lineJoin=x.lineCap='round';
+  for(let i=0;i<n;i++){const mo=M.m[i>>1],[b,a=b]=mo[4].split(' ')[i&1].split('/').map(h=>'#'+h.replace(/./g,'$&$&')),s=M.sd*31+i*7.7;
+    x.save();x.translate((i&1)*cw,(i>>1)*ch);x.beginPath();x.rect(0,0,cw,ch);x.clip();x.scale(cw/FCW,ch/FCH);x.translate(-FX0,-FY0);
+    mo[0](x,[shade(b,-.62),b,shade(b,.42),shade(b,.75),a,shade(a,.45)],k=>hash(s+k*1.37));x.restore();B.push((i&1)*cw,(i>>1)*ch,cw,ch,FX0,FY0,FCW,FCH);} // célula inteira até o recorte ficar pronto
+  return FLA={id,R,cv,x,B,n,k:0,cw,ch};}
+function drawFlora(c,sc,cam,ys,t){if(t<.6)return; // a folha só é montada depois dos primeiros quadros (abertura, atrás da tela JOGAR)
+  const M=FLORA[sc.id],A=floraAtlas(sc.id),sd=M.sd,nm=M.m.length;
+  for(let k=Math.floor((cam+ys-200)/FCELL);k<=(cam+H+175)/FCELL;k++){const L=hash(k*2.71+sd); // um cacho por faixa de 220 u, deslocado 0–150: 70–370 u entre cachos
+    if(L>.08)for(let side=0;side<2;side++){if(L<.86&&(L<.47)===!!side)continue; // só esquerda, só direita, os dois ou (L<.08) nenhum
+      const ks=k*2+side+sd*3,n=2+(hash(ks*3.3)*3|0),dm=hash(ks*4.1)*nm|0,dt=hash(ks*5.9)*2|0,hero=hash(ks*6.3)*n|0;
+      for(let j=0,wy=k*FCELL+hash(k*1.37+sd)*150+(L>=.86&&side?18+hash(ks*6.7)*70:0);j<n;j++){const hj=ks*11.3+j*2.9;if(j)wy+=8+hash(hj)*28;const y=wy-cam;if(wy<60||y<ys-10||y>H+175)continue;
+        let mi=hash(hj+.1)<.55?dm:hash(hj+.2)*nm|0,mo=M.m[mi],ci=mi*2+(hash(hj+.3)<.65?dt:hash(hj+.4)*2|0),hr=j===hero,
+          s=Math.min(mo[3]*(hr?1+hash(hj+.5)*.25:.65+hash(hj+.6)*.3),(wy-28)/80),mk=Math.floor((wy+16)/200)*200,hh=-A.B[ci*8+5]; // perto da superfície, menores: nada passa da linha d'água
+        if(!side&&mk>=200){if(wy<mk+8+hh*.35)continue;s=Math.min(s,(wy-mk-8)/hh);} // à esquerda, abaixo da marca "10 m" (a cada 200 u): mais baixa, sem cobrir
+        c.save();c.globalAlpha=(hr?1:.86+hash(hj+1.1)*.14)*(mo[5]?.78+Math.sin(t*2.2+hj)*.22:1);
+        const wx=wallX(wy+side*300,side,11,13)-2;c.translate(side?W-wx:wx,y);if(side)c.scale(-1,1);
+        c.rotate(mo[2]+(hash(hj+.8)-.5)*.5+Math.sin(t*1.3+hj)*mo[1]); // enraizada: para fora/para cima, ±14° por planta
+        c.scale(s*(.78+hash(hj+.7)*.4),s);
+        const B=A.B,o=ci*8;c.drawImage(A.cv,B[o],B[o+1],B[o+2],B[o+3],B[o+4],B[o+5],B[o+6],B[o+7]);c.restore();}}}}
 /* ================= DESENHO: profundidade em camadas (Revisão visual, nível A) =================
    Maciços de longe e blocos da frente são caminhos (Path2D) montados uma vez por mar numa faixa de TILE u que se repete
    na vertical; por quadro só há fill de cor sólida, o que custa bem menos que compor imagens desfocadas sem GPU
@@ -957,19 +1034,24 @@ function depthLayers(sc){const key=sc.id+(lowfxOn()?'l':'');let L=DEPL.get(key);
   for(const k in SPR)if(k.includes('~d'))delete SPR[k];
   const id=sc.id,C=DEPC[id]||DEPC.rio,far=[],near=[];
   // longe: maciços de rocha/coral/gelo saindo das laterais (até ~38% da largura); rim = só o contorno de cima, mais claro
-  for(let i=0;i<8;i++){const side=i&1,y0=i*TILE/8+hash(i+3)*40,hgt=110+hash(i+7)*140,reach=55+hash(i+11)*75,ex=side?W+4:-4,p=new Path2D(),rim=new Path2D();p.moveTo(ex,y0-hgt*.2);
+  // ritmo irregular (Tribunal 2026-12-23): distância e lado por hash, com sequências do mesmo lado e às vezes um par quase na mesma altura
+  const sd=id.length*13+id.charCodeAt(0);
+  for(let i=0,y0=hash(sd)*50,side=hash(sd+1)<.5?0:1;y0<TILE-30&&i<12;i++){const hs=hash(sd+i*3.7+2);side=hs<.4?side:1-side;
+    const hgt=110+hash(i+7)*140,reach=55+hash(i+11)*75,ex=side?W+4:-4,p=new Path2D(),rim=new Path2D();p.moveTo(ex,y0-hgt*.2);
     for(let k=0;k<=8;k++){const q=k/8,jag=(id==='gelo'||id==='abismo'?26:10)*(hash(i*9+k+3)-.5),xx=Math.sin(q*Math.PI)*reach+jag+(id==='gelo'?(k%2)*14:0),x=side?W-xx:xx,y=y0+q*hgt;
       p.lineTo(x,y);if(k<=4){k?rim.lineTo(x,y+1.5):rim.moveTo(x,y+1.5);}}
-    p.lineTo(ex,y0+hgt*1.2);p.closePath();far.push({p,rim,y0:y0-hgt*.2-4,y1:y0+hgt*1.2+4});}
+    p.lineTo(ex,y0+hgt*1.2);p.closePath();far.push({p,rim,y0:y0-hgt*.2-4,y1:y0+hgt*1.2+4});y0+=hs>.86?14+hash(sd+i+5)*20:50+hash(sd+i*2.9+6)*150;}
   // algas (Rio) e ramos de coral (Mar)
-  const alg=new Path2D();if(id==='rio'||id==='mar')for(let i=0;i<8;i++){const side=i&1,x0=side?W-18-hash(i+20)*70:18+hash(i+20)*70,y0=hash(i+30)*(TILE-200)+190,hgt=70+hash(i+40)*110;
-    alg.moveTo(x0,y0);if(id==='rio')alg.bezierCurveTo(x0+12,y0-hgt*.3,x0-12,y0-hgt*.6,x0+6,y0-hgt);
-    else{alg.lineTo(x0,y0-hgt*.5);for(let k=0;k<3;k++){alg.moveTo(x0,y0-hgt*(.3+k*.18));alg.lineTo(x0+(k%2?-1:1)*(14+k*6),y0-hgt*(.55+k*.15));}}}
+  // algas (Rio) e ramos de coral (Mar): lado, curva e galhos por hash
+  const alg=new Path2D();if(id==='rio'||id==='mar')for(let i=0;i<8;i++){const side=hash(sd+i*2.9)<.5,x0=side?W-18-hash(i+20)*70:18+hash(i+20)*70,y0=hash(i+30)*(TILE-200)+190,hgt=70+hash(i+40)*110,sw=(hash(sd+i+48)-.5)*30;
+    alg.moveTo(x0,y0);if(id==='rio')alg.bezierCurveTo(x0+sw,y0-hgt*.3,x0-sw,y0-hgt*.6,x0+sw/2,y0-hgt);
+    else{alg.lineTo(x0,y0-hgt*.5);for(let k=0;k<3;k++){alg.moveTo(x0,y0-hgt*(.3+k*.18));alg.lineTo(x0+(hash(sd+i*3+k)<.5?-1:1)*(14+k*6),y0-hgt*(.55+k*.15));}}}
   // perto: blocos escuros e lâminas nas bordas
-  for(let i=0;i<6;i++){const side=i&1,y0=i*TILE/6+hash(i+90)*50,hgt=160+hash(i+91)*120,reach=(NEARW-12)*(.6+hash(i+92)*.4),ex=side?W+6:-6,p=new Path2D(),st=new Path2D();p.moveTo(ex,y0);
+  for(let i=0,y0=hash(sd+90)*60,side=hash(sd+89)<.5?1:0;y0<TILE-20&&i<10;i++){const hs=hash(sd+i*4.3+93);side=hs<.4?side:1-side;
+    const hgt=160+hash(i+91)*120,reach=(NEARW-12)*(.6+hash(i+92)*.4),ex=side?W+6:-6,p=new Path2D(),st=new Path2D();p.moveTo(ex,y0);
     for(let k=0;k<=6;k++){const q=k/6,x=Math.sin(q*Math.PI)*reach+(hash(i*7+k)-.5)*6;p.lineTo(side?W-x:x,y0+q*hgt);}p.lineTo(ex,y0+hgt);p.closePath();
     if(id!=='gelo')for(let k=0;k<2;k++){const bx=side?W-6-k*7:6+k*7,by=y0+hgt*(.35+k*.3),dx=(side?-1:1)*(NEARW-16);st.moveTo(bx,by);st.quadraticCurveTo(bx+dx,by-40,bx+dx*.55,by-90);}
-    near.push({p,st,y0:y0-100,y1:y0+hgt+4});}
+    near.push({p,st,y0:y0-100,y1:y0+hgt+4});y0+=50+hash(sd+i*3.1+99)*140;}
   // Visual V1 (B2): cardumes de ambiente em 2 planos (longe: silhuetas escuras bem desfocadas; meio: prateados, pouco
   // desfocados). Pequenos sprites pré-desenhados, translúcidos e sem interação: enchem o meio da tela de vida e de profundidade.
   const sch=[[],[]],SC=SCH[id]||SCH.rio,R=lowfxOn()?.5:1;
@@ -1028,7 +1110,7 @@ function drawUnder(c,sc,cam,sy,t){
   let WG=WALLG.get(sc.wall);if(!WG){WG=[0,1].map(side=>{const gx=side?c.createLinearGradient(W,0,W-40,0):c.createLinearGradient(0,0,40,0);gx.addColorStop(0,shade(sc.wall,-.45));gx.addColorStop(1,sc.wall);return gx;});WALLG.set(sc.wall,WG);}
   for(let side=0;side<2;side++){c.fillStyle=WG[side];wallPath(c,side,ys,cam,1,13,11,side*300);c.fill();c.strokeStyle='rgba(255,255,255,.14)';c.lineWidth=2;c.stroke();}
   c.restore();
-  for(let k=Math.floor((cam+ys-40)/110);k<=Math.floor((cam+H+60)/110);k++){const wy=k*110+hash(k)*60;if(wy<70)continue;const side=k&1,x=side?W-wallX(wy+side*300,1,11,13):wallX(wy,0,11,13);plant(c,x,wy-cam,side?-1:1,sc.id,hash(k+.5),t);}
+  drawFlora(c,sc,cam,ys,t);
   c.fillStyle=sc.id==='abismo'?'rgba(120,255,235,.55)':'rgba(255,255,255,.28)';for(let i=0;i<22;i++){const x=(hash(i+70)*W+Math.sin(t*.6+i)*10),y=((hash(i+90)*900-cam*.85)%(H+40)+H+40)%(H+40)-20;if(y>y0+8){c.beginPath();c.arc(x,y,.8+hash(i)*1.4,0,7);c.fill();}}
   for(let i=0;i<12;i++){const x=hash(i+11)*W+Math.sin(t*1.3+i)*6,y=((hash(i+31)*900-cam-t*(22+i*3))%(H+40)+H+40)%(H+40)-20,r=1.8+hash(i+5)*3.4;if(y>y0+10){let bg=BUBG[i];if(!bg){bg=BUBG[i]=c.createRadialGradient(-r*.35,-r*.35,0,0,0,r);bg.addColorStop(0,'rgba(255,255,255,.55)');bg.addColorStop(.6,'rgba(255,255,255,.08)');bg.addColorStop(1,'rgba(255,255,255,.35)');}c.save();c.translate(x,y);c.fillStyle=bg;c.beginPath();c.arc(0,0,r,0,7);c.fill();c.restore();}}
   if(sy>-40){if(!SURFG){SURFG=c.createLinearGradient(0,0,0,80);SURFG.addColorStop(0,'rgba(255,255,255,.3)');SURFG.addColorStop(1,'rgba(255,255,255,0)');}c.save();c.translate(0,sy);c.fillStyle=SURFG;c.fillRect(0,0,W,80);c.restore();}
