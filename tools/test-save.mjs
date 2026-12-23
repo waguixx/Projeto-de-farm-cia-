@@ -506,8 +506,11 @@ await run('intersticial: save inválido', { ...v1, d0: 'ontem', inter: { d: 5, n
   check('intersticial: campos inválidos saneados', JSON.stringify(s.inter) === JSON.stringify({ d: '', n: 0, c: 0, t: 0, rw: 0, free: 0 }) && s.d0 === hoje(), JSON.stringify([s.inter, s.d0]));
 });
 { const base = { ...v1, d0: '2020-1-1', inter: { d: '', n: 0, c: 7, t: 0, rw: 0, free: 0 } };
-  // relógio só desta regra 10 min à frente (passa da carência do início da sessão); anúncio de teste que conta as exibições
-  const prep = p => p.evaluate(() => { const q = __pesca; document.getElementById('splash').style.display = 'none'; window.__clk = Date.now() + 10 * 60e3; window.__interNow = () => window.__clk;
+  // relógio falso FIXO só desta regra (15/06/2026 às 9 h, hora local): as ~2 h que os casos avançam nunca cruzam a meia-noite,
+  // seja qual for o relógio real (antes, Date.now() + 10 min falhava perto da virada do dia). A sessão começa nele e o relógio
+  // fica 10 min à frente (passa da carência do início da sessão); anúncio de teste que conta as exibições
+  const prep = p => p.evaluate(() => { const q = __pesca; document.getElementById('splash').style.display = 'none'; window.__clk = new Date(2026, 5, 15, 9, 0, 0).getTime(); window.__interNow = () => window.__clk;
+    q.interNewSession(); window.__clk += 10 * 60e3;
     window.__shown = 0; q.INTER_AD.live = () => true; q.INTER_AD.show = () => { window.__shown++; return Promise.resolve(true); }; });
   const R = { total: 10, list: [], combo: 1, depth: 5, rec: false, news: [], msgs: [], daily: '', leg: null, dbl: false, share: false };
   const fecha = (p, r) => p.evaluate(async r => { const q = __pesca; q.showResult(r); q.closeResult(); q.closeResult(); await new Promise(f => setTimeout(f, 30)); return { shown: window.__shown, inter: { ...q.S.inter }, why: q.interWhy({}) }; }, r);
