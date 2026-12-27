@@ -1,0 +1,29 @@
+# Continuação do Pesca Arcade (futuro "Desce Anzol")
+
+Leia nesta ordem: `CLAUDE.md`, `README.md`, a seção "Sentença (tribunal-juiz)" de `docs/auditoria/2026-12-23.md` e este arquivo.
+As linhas citadas na sentença são do commit f4abb6e; os Lotes A e N deslocaram as linhas de `src/game.js`. Procure pelo nome da função.
+
+## Situação
+| Lote | Estado |
+|---|---|
+| T (agente testador-cego) | feito, 82e719a |
+| A (bugs, textos, "Próximo mar") | feito, 2d2ed8d. Prints do aceite (320x568 e 390x780) não foram reconferidos pelo Diretor |
+| N (guarda, `npa`, `server`, Licenças) | feito. `npm test` rc=0 em 1 rodada, `npm run perf` dentro do limite, gzip do dist 114.212 -> 117.022 bytes |
+| Nome | decidido, NÃO aplicado |
+| B, C, D, P, M, 3D-T, 3D-A | não começaram |
+
+O `main` recebeu o PR #1 (até o Lote T). A e N estão só no branch `ccr-b80a8ec4-sl5hg1`.
+
+## Nome (decisão tomada com CMO e Jurídico, a pedido do Wagner)
+- Nome: "Desce Anzol". Título na Play: "Desce Anzol: Jogo de Pesca". appId: `com.lambarijogos.pesca`.
+- Descrição curta: "Desvie na descida, fisgue os peixes valiosos do fundo e encare os chefões."
+- Nunca usar a sequência "anzol de pesca" (já existe jogo com esse nome). "Fundão" foi descartado: é o nome da barragem de Mariana.
+- Trocar em: `index.html`, `public/manifest.webmanifest`, textos de compartilhar e Licenças em `src/game.js`, `docs/loja.md`, `docs/APK.md`, `docs/privacidade.html`, `capacitor.config.json`, imagens com o nome.
+- NÃO trocar a chave do save, `pesca-arcade-v1`.
+- Falta o Wagner conferir o nome na Play e no INPI.
+
+## Arquivos desta pasta
+- `lote-c-camera-r2.patch`: câmera do Lote C. Foi feito sobre 08ae517; aplicar depois do B, provavelmente à mão.
+- `shots-fix.mjs`: prints determinísticos (`node shots-fix.mjs <dist> <saida>`); confira os caminhos de import antes de usar.
+- `sentenca-3d.md` e `sentenca-lote4.md`: sentenças anteriores que a de 2026-12-23 cita.
+- O protótipo 3D está em `docs/prototipos/3d-real/`; a base dele é abd309c.

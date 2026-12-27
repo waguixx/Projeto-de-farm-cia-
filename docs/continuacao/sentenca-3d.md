@@ -1,0 +1,7 @@
+(Sentença do Juiz, Tribunal 2026-12-23 — 3D; texto integral na conversa)
+A rejeitado (arquivar). B arquivado; só Lote 0 (portão FPS) agora: link privado separado, 3D forçado + contador (mediana FPS e p95 ms de 60 s); aceite mediana ≥58, p95 ≤20 ms, guarda sem disparar; se reprovar, 1 reteste com antialias off (r3d.ts:96) e DPR 1 (r3d.ts:119); reprovou de novo, arquiva de vez.
+Lote 1: tools/test-save.mjs:524/:529 com relógio falso fixo; npm test verde às 23:59 e 00:01 UTC.
+Lote 2: anti-IA 2D — plant() (game.js:936-943) 3–4 moldes por mar e 2–3 tons; colocação (:1031) em cachos de 2–4, espaço irregular 60–400 px, sem k&1; camada de longe sem i&1 (:960, :965, :969); tudo por hash, zero alocação por quadro.
+Lote 3 (após Lote 2): silhuetas de primeiro plano paralaxe >1 nas bordas (≤15% da largura de cada lado); anzol visível em 100% dos prints.
+Aceite L2/L3: cego revisor novo, 6 pares dsf 2 (2 superfície, 2 subida com peixe fisgado, 1 fundo, 1 perigo; nada de descida); "cara de IA" ≤1/6 na nova; preferência ≥4/6; recortes 12/12; leve 4x ≤ −3% FPS vs abd309c; abertura ≤ +30 ms; gzip ≤ +3 KB; npm test verde; save intacto. Máx 2 rodadas por lote; reprovou na 2ª, git revert.
+v1.1: B só volta com L0 aprovado + L2–3 fechados + sem tirar vaga da loja; 1 rodada ≤2 dias (import dinâmico, mover troca do Math.random, corais variados, anzol visível, enguia/água-viva 6/6); aceite cego ≥5/6, IA ≤1/6, 2D +0 ms e ≤ +3 KB gzip.

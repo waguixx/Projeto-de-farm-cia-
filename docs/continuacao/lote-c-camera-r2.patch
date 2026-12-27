@@ -1,0 +1,66 @@
+diff --git a/src/game.js b/src/game.js
+index bf67102..158c20e 100644
+--- a/src/game.js
++++ b/src/game.js
+@@ -271,7 +271,7 @@ function shareText(){return'Pesca Arcade, meus recordes:\nMelhor pescaria: '+fmt
+ function dailyText(){ensureDaily();const d=new Date();return'Pesca do Dia '+d.getDate()+'/'+(d.getMonth()+1)+' no Pesca Arcade: fiz '+fmt(S.daily.best)+' moedas no '+SCENES[dailyScene()].name+'! O mar é o mesmo para todo mundo hoje. Consegue me passar?';}
+ 
+ /* ================= JOGO ================= */
+-const G={phase:'idle',hx:TIPX,hy:0,caught:[],time:0,shields:0,ents:[],maxPx:0,reached:0,camY:-SKY,camK:0,dcMsg:false,dcTip:false,hadDuel:false,t:0,rt:0,floats:[],shake:0,castT:0,boatAcc:0,boatTick:0,combo:0,comboT:9,maxCombo:0,slow:0,flash:0,pop:null,
++const G={phase:'idle',hx:TIPX,hy:0,caught:[],time:0,shields:0,ents:[],maxPx:0,reached:0,camY:-SKY,camK:0,camH:0,dcMsg:false,dcTip:false,hadDuel:false,t:0,rt:0,floats:[],shake:0,castT:0,boatAcc:0,boatTick:0,combo:0,comboT:9,maxCombo:0,slow:0,flash:0,pop:null,
+   hearts:3,stun:0,freeze:0,tutPause:false,rev:0,revived:false,tutor:null,duel:null,mode:null,arm:{},boost:{},punch:0,hits:0};
+ const P=[],CO=[],FL=[];
+ const hash=k=>{const v=Math.sin(k*127.1+3.3)*43758.5453;return v-Math.floor(v);};
+@@ -568,7 +568,14 @@ function update(rdt){
+   }
+   // subida: a câmera mostra mais água acima do anzol (onde estão os peixes a pegar), com transição suave (~0,35 s)
+   G.camK+=((G.phase==='up'?1:0)-G.camK)*Math.min(1,rdt*8.5);
+-  const target=G.phase==='idle'?-SKY:Math.max(-SKY,G.hy-H*(.42+.24*G.camK));
++  // Lote 4a-2 (Tribunal 2026-12-23): antecipação. O filtro de 8/s deixava a câmera v/8 atrás do anzol (63 u na carretilha 12) e o
++  // perigo aparecia tarde do lado para onde o anzol vai. v/8 somado ao alvo, com sinal e até ±0,1·H, zera esse atraso. v é o
++  // passo real do anzol neste quadro: na pausa de captura, no choque e no duelo ele para e a câmera para junto (o anzol não
++  // treme na tela). Para baixo, nunca além de onde o anzol vai virar (fundo da vara ou fim do fôlego): na virada a câmera
++  // está como antes e a água de cima não some. Subida em 0,69·H (antes 0,66).
++  let la=rdt>0?(G.hy-G.camH)/rdt/8:0;G.camH=G.hy;
++  if(la>0)la=G.phase==='down'?Math.max(0,Math.min(la,G.maxPx-G.hy,G.time*la*8)):0;
++  const target=G.phase==='idle'?-SKY:Math.max(-SKY,G.hy-H*(.42+.27*G.camK)+Math.max(-.1*H,Math.min(.1*H,la)));
+   G.camY+=(target-G.camY)*Math.min(1,rdt*8);
+   for(const f of G.floats){f.life-=rdt*.8;f.y-=34*rdt;}
+   {const F=G.floats;let j=0;for(let i=0;i<F.length;i++)if(F[i].life>0)F[j++]=F[i];F.length=j;}
+@@ -1159,6 +1166,9 @@ const LINEC=['rgba(255,255,255,.92)','#ffe98a','#8fe9ff'],SCNC=new Map();
+ function sceneC(sc){let o=SCNC.get(sc);if(!o){o={foam:mix(sc.water[0],'#ffffff',.3),front:mix(sc.water[0],sc.water[1],.06),wallMix:mix(sc.wall,sc.water[1],.45)};SCNC.set(sc,o);}return o;}
+ /* Lote 8: textos flutuantes não sobem para trás do painel de profundidade (painel até y=118 e rótulos até ~158) */
+ const FLOAT_TOP=158;
++// Lote 4a-2: na subida o fôlego fica parado (G.time só cai na descida), então o painel vira 1 linha (profundidade, peixes/limite e
++// corações) e libera 30 u de água no topo, de onde vêm os perigos. O robô tools/aviso.mjs lê a mesma altura (__pesca.painel).
++const panelH=()=>G.phase==='up'?34:64;let FRK=-1,FRS='';
+ let DEPF='',DEPF_K=0;
+ function depthFont(){if(DEPF_K!==F12){DEPF_K=F12;DEPF='700 '+fz(11).toFixed(1)+'px Fredoka,system-ui,sans-serif';}return DEPF;}
+ /* Lote 8 (QA-4): faixa do evento medida (measureText + 20), fonte de pelo menos 12 px; se a linha não couber em 340, quebra em nome e descrição */
+@@ -1260,12 +1270,16 @@ function draw(){
+     const ar=ITEMS.filter(it=>G.arm[it.k]&&S.items[it.k]>0).map(it=>it.n);if(ar.length&&G.mode!=='daily')txt(c,'ATIVO: '+ar.join(' + ').toUpperCase(),W/2,sy+212,fz(12),'#7ef0ff','#0b3a4a');}
+   }else{
+     c.save();c.translate(0,TOPU);
+-    c.fillStyle='rgba(4,26,40,.66)';rr(c,W/2-122,54,244,64,18);c.fill();c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=2;c.stroke();c.fillStyle='rgba(255,255,255,.08)';rr(c,W/2-120,56,240,26,16);c.fill();
+-    c.textAlign='left';txt(c,(G.phase==='down'?'▼ ':'▲ ')+Math.max(0,Math.round(G.hy/PPM))+' m',W/2-110,84,25,'#fff','#06222f');
+-    const n=cap();for(let i=0;i<n;i++){const x=W/2+110-(n-1-i)*(n>9?10:12.5),on=i<G.caught.length;c.fillStyle=on?'#ffd23f':'rgba(255,255,255,.22)';c.beginPath();c.arc(x,76,n>9?4:5,0,7);c.fill();if(on){c.strokeStyle='#b86a00';c.lineWidth=1.2;c.stroke();}}
++    const up=G.phase==='up',n=cap();
++    c.fillStyle='rgba(4,26,40,.66)';rr(c,W/2-122,54,244,panelH(),up?17:18);c.fill();c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=2;c.stroke();c.fillStyle='rgba(255,255,255,.08)';rr(c,W/2-120,56,240,up?13:26,up?6.5:16);c.fill();
++    c.textAlign='left';txt(c,(G.phase==='down'?'▼ ':'▲ ')+Math.max(0,Math.round(G.hy/PPM))+' m',W/2-110,up?81:84,25,'#fff','#06222f');
++    if(up){const k=G.caught.length*1e3+n;if(k!==FRK){FRK=k;FRS=G.caught.length+'/'+n;}
++      c.fillStyle='#ffd23f';c.beginPath();c.arc(W/2+4,71,5,0,7);c.fill();c.strokeStyle='#b86a00';c.lineWidth=1.2;c.stroke();txt(c,FRS,W/2+12,79,20,'#fff','#06222f');
++      for(let i=0;i<3;i++)heart(c,W/2+74+i*17,71,6.5,i<G.hearts?'#ff5a6e':'rgba(255,255,255,.22)');}
++    else{for(let i=0;i<n;i++){const x=W/2+110-(n-1-i)*(n>9?10:12.5),on=i<G.caught.length;c.fillStyle=on?'#ffd23f':'rgba(255,255,255,.22)';c.beginPath();c.arc(x,76,n>9?4:5,0,7);c.fill();if(on){c.strokeStyle='#b86a00';c.lineWidth=1.2;c.stroke();}}
+     const p=Math.max(0,G.time/timeMax()),bw=158;c.fillStyle='rgba(255,255,255,.2)';rr(c,W/2-110,96,bw,11,5.5);c.fill();
+     if(p>0){const low=G.time<3&&G.phase==='down';c.fillStyle=low?(Math.sin(G.rt*16)>0?'#ff5252':'#ff8a80'):'#5ef0a0';rr(c,W/2-110,96,Math.max(11,bw*p),11,5.5);c.fill();c.fillStyle='rgba(255,255,255,.35)';rr(c,W/2-108,97,Math.max(7,bw*p-4),3.5,1.75);c.fill();}
+-    for(let i=0;i<3;i++)heart(c,W/2+68+i*19,101,6.5,i<G.hearts?'#ff5a6e':'rgba(255,255,255,.22)');
++    for(let i=0;i<3;i++)heart(c,W/2+68+i*19,101,6.5,i<G.hearts?'#ff5a6e':'rgba(255,255,255,.22)');}
+     c.fillStyle='rgba(255,255,255,.2)';rr(c,W-12,140,5,H-290-TOPU,2.5);c.fill();c.fillStyle='#ffd23f';c.beginPath();c.arc(W-9.5,140+(H-290-TOPU)*Math.min(1,G.hy/G.maxPx),6,0,7);c.fill();c.strokeStyle='#0b3a4a';c.lineWidth=2;c.stroke();
+     c.textAlign='center';
+     if(G.mode==='daily')txt(c,'PESCA DO DIA',W/2,136,14,'#ffd23f','#0b3a4a');
+@@ -1555,4 +1569,4 @@ resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
+ 
+ /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
+ window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
+-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},resize,showResult,INTER,INTER_AD,interWhy,maybeInter,interLog,interNewSession,get sessInter(){return sessInter;}};
++  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},painel:()=>[W/2-123,53+TOPU,W/2+123,55+panelH()+TOPU],resize,showResult,INTER,INTER_AD,interWhy,maybeInter,interLog,interNewSession,get sessInter(){return sessInter;}};
