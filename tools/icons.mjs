@@ -92,8 +92,8 @@ for (const [file, W, H, type, L] of [['public/og-image.jpg', 1200, 630, 'image/j
     // texto à esquerda
     const left = W - cw - 80 * u, mx = left / 2 + 10 * u;
     const txt = (s, y, size, fill, stroke, sw, font = FONT) => { c.font = `${size}px ${font}`; let fs = size; const mw = left - 40 * u; const w0 = c.measureText(s).width; if (w0 > mw) { fs = Math.floor(size * mw / w0); c.font = `${fs}px ${font}`; } c.textAlign = 'center'; c.lineJoin = 'round'; if (stroke) { c.lineWidth = sw * fs / size; c.strokeStyle = stroke; c.strokeText(s, mx, y); } c.fillStyle = fill; c.fillText(s, mx, y); };
-    txt('PESCA', 150 * u, 120 * u, '#fff', '#06283a', 20 * u);
-    txt('ARCADE', 262 * u, 132 * u, '#ffd23f', '#6a3500', 20 * u);
+    txt('DESCE', 150 * u, 120 * u, '#fff', '#06283a', 20 * u);
+    txt('ANZOL', 262 * u, 132 * u, '#ffd23f', '#6a3500', 20 * u);
     txt(L[0], 352 * u, 50 * u, '#fff', '#06283a', 10 * u);
     txt(L[1], 418 * u, 38 * u, '#d9f3ff', '#06283a', 8 * u);
     const by = 470 * u, bh = 78 * u, bw = Math.min(left - 60 * u, 460 * u); c.fillStyle = '#ffd23f'; c.strokeStyle = '#fff'; c.lineWidth = 6 * u;

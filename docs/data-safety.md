@@ -1,4 +1,4 @@
-# Segurança dos dados (Play Console) · Pesca Arcade
+# Segurança dos dados (Play Console) · Desce Anzol
 
 Respostas prontas para o formulário **Conteúdo do app > Segurança dos dados**, iguais à `docs/privacidade.html`.
 Valem para o **app Android com `LIVE.ads = true`** (AdMob ligado) e **`LIVE.iap = true`** (Google Play Billing).

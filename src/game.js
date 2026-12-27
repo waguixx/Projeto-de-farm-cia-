@@ -267,8 +267,8 @@ function checkPass(){ensurePass();const p=S.pass,msgs=[];while(p.got<10&&p.xp>=p
 function ensureDaily(){if(!S.daily||S.daily.day!==dkey())S.daily={day:dkey(),tries:0,best:0,scene:-1};}
 /* Lote 8 (CMO P2): mar em que saiu o melhor resultado da Pesca do Dia (save antigo: -1, usa o mar atual) */
 const dailyScene=()=>S.daily&&S.daily.scene>=0&&S.daily.scene<SCENES.length?S.daily.scene:S.scene;
-function shareText(){return'Pesca Arcade, meus recordes:\nMelhor pescaria: '+fmt(S.best.cast)+' moedas\nProfundidade: '+S.best.depth+' m\nMaior combo: x'+S.best.combo+'\nPeixes pescados: '+fmt(S.best.fish)+'\nLendários: '+S.best.legend+'\nTítulo: '+RANKS[S.rank||0][0]+'\nConsegue me passar?';}
-function dailyText(){ensureDaily();const d=new Date();return'Pesca do Dia '+d.getDate()+'/'+(d.getMonth()+1)+' no Pesca Arcade: fiz '+fmt(S.daily.best)+' moedas no '+SCENES[dailyScene()].name+'! O mar é o mesmo para todo mundo hoje. Consegue me passar?';}
+function shareText(){return'Desce Anzol, meus recordes:\nMelhor pescaria: '+fmt(S.best.cast)+' moedas\nProfundidade: '+S.best.depth+' m\nMaior combo: x'+S.best.combo+'\nPeixes pescados: '+fmt(S.best.fish)+'\nLendários: '+S.best.legend+'\nTítulo: '+RANKS[S.rank||0][0]+'\nConsegue me passar?';}
+function dailyText(){ensureDaily();const d=new Date();return'Pesca do Dia '+d.getDate()+'/'+(d.getMonth()+1)+' no Desce Anzol: fiz '+fmt(S.daily.best)+' moedas no '+SCENES[dailyScene()].name+'! O mar é o mesmo para todo mundo hoje. Consegue me passar?';}
 
 /* ================= JOGO ================= */
 const G={phase:'idle',hx:TIPX,hy:0,caught:[],time:0,shields:0,ents:[],maxPx:0,reached:0,camY:-SKY,camK:0,dcMsg:false,dcTip:false,hadDuel:false,t:0,rt:0,floats:[],shake:0,castT:0,boatAcc:0,boatTick:0,combo:0,comboT:9,maxCombo:0,slow:0,flash:0,pop:null,
@@ -1142,7 +1142,7 @@ function drawLegendCard(x,f){
   x.save();x.translate(160,105);x.fillStyle='rgba(255,214,70,.1)';for(let i=0;i<12;i++){x.rotate(Math.PI/6);x.beginPath();x.moveTo(0,0);x.lineTo(-26,-260);x.lineTo(26,-260);x.closePath();x.fill();}
   glow(x,0,0,20,130,'rgba(255,214,70,.5)');const k=Math.min(165/f.w,95/f.h);x.translate(f.feat.includes('horn')||f.feat.includes('bill')?-22:0,0);x.scale(k,k);drawFish(x,f,false,.4,false);x.restore();
   x.fillStyle='#fff';for(let i=0;i<14;i++)star4(x,20+hash(i+3)*280,20+hash(i+40)*180,2+hash(i+8)*4);
-  x.textAlign='center';txt(x,'PESCA ARCADE',160,26,15,'#fff','#04142a');txt(x,'LENDÁRIO!',160,204,30,'#ffd23f','#04142a');
+  x.textAlign='center';txt(x,'DESCE ANZOL',160,26,15,'#fff','#04142a');txt(x,'LENDÁRIO!',160,204,30,'#ffd23f','#04142a');
 }
 const bestFish=()=>Object.keys(S.album).map(id=>FISH[id]).filter(f=>f&&!f.junk).sort((a,b)=>b.val-a.val)[0]||SCENES[0].fish[0];
 /* Lote 8 (pedido do Lote 9): o peixe do cartão é desenhado com o sprite na resolução final (como o tools/icons.mjs faz com
@@ -1150,14 +1150,14 @@ const bestFish=()=>Object.keys(S.album).map(id=>FISH[id]).filter(f=>f&&!f.junk).
 function hiResFish(c,def,r){const k=def.id,old=SPR[k],r0=RES;RES=Math.min(16,Math.max(r0,Math.ceil(r)));delete SPR[k];
   try{drawFish(c,def,false,.4,false);}finally{RES=r0;if(old)SPR[k]=old;else delete SPR[k];}}
 function buildCard(kind){const sc=SCENES[kind==='daily'?dailyScene():S.scene];let def,title,big,bigLabel,text,gold=false;
-  if(kind==='legend'&&legCard){def=FISH[legCard.id];title='CHEFÃO CAPTURADO!';big=def.name;bigLabel='+'+fmt(legCard.val)+' moedas de uma vez';gold=true;text='Pesquei o chefão '+def.name+' no Pesca Arcade e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.';}
+  if(kind==='legend'&&legCard){def=FISH[legCard.id];title='CHEFÃO CAPTURADO!';big=def.name;bigLabel='+'+fmt(legCard.val)+' moedas de uma vez';gold=true;text='Pesquei o chefão '+def.name+' no Desce Anzol e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.';}
   else if(kind==='daily'){ensureDaily();const d=new Date();def=bestFish();title='PESCA DO DIA '+d.getDate()+'/'+(d.getMonth()+1);big=fmt(S.daily.best);bigLabel='moedas no '+sc.name+' · mesmo mar para todos hoje';text=dailyText();}
   else{def=bestFish();title='MEUS RECORDES';big=fmt(S.best.cast);bigLabel='moedas na melhor pescaria';text=shareText();}
   const cvs=drawCard({title,big,bigLabel,gold,footer:'Consegue me passar?',url:GAME_URL,sky:sc.sky,water:[mix(sc.water[0],'#ffffff',.12),sc.water[1]],
     stats:[[S.best.depth+' m','mais fundo'],['x'+S.best.combo,'maior combo'],[fmt(S.best.fish),'peixes'],[String(S.best.legend),'chefões']],
     hero:c=>{const k=Math.min(500/(def.w*1.5),250/(def.h*1.1));c.translate(def.feat.includes('horn')||def.feat.includes('bill')?-def.w*k*.2:0,0);c.scale(k,k);hiResFish(c,def,k*1.25);}});
   return{cvs,text:text+(GAME_URL?'\n'+GAME_URL:'')};}
-function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'pesca-arcade-'+kind+'.png',GAME_URL).then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
+function shareCard(kind){const k=buildCard(kind);snd('ui');shareCanvas(k.cvs,k.text,'desce-anzol-'+kind+'.png',GAME_URL).then(r=>{if(r==='cancelled'||r==='failed'){if(r==='failed')banner('<b>Não deu para compartilhar</b>Tente de novo.');return;}
   S.stats.shares++;checkAch();save();if(r==='saved')banner('<b>Imagem salva!</b>O texto foi copiado: cole na conversa ou onde quiser, junto com a imagem.',4200);});}
 let LIMG=null,DARKG=null,BOBG=null,DUELG=null;
 /* Visual V1: a vinheta saiu do canvas 2D. Com o shader ela é calculada na água (water.ts); no modo leve a base mais
@@ -1384,8 +1384,8 @@ function render(){
       +(adPrivacyRequired()?'<div class="row"><div class="inf"><b>Revisar anúncios</b><div class="d">Reveja as suas escolhas de privacidade dos anúncios.</div></div><button class="btn" data-act="adpriv">Revisar</button></div>':'')
       +'<div class="row"><div class="inf"><b>Apagar meu progresso</b><div class="d">Apaga moedas, mares, álbum e recordes deste aparelho. Não dá para desfazer.</div></div><button class="btn gray" data-act="wipe">Apagar</button></div><div id="wipeout"></div>'
       +'<h3>Sobre</h3><div class="row"><div class="inf"><b>Licenças</b><div class="d">Fontes e componentes de terceiros usados no jogo.</div></div><button class="btn gray" data-act="lic">Ver</button></div>'
-      +'<div class="note">Pesca Arcade v'+APP_VERSION+' · O progresso fica salvo só neste aparelho.</div>';}
-  else if(panel==='licencas'){T.textContent='Licenças';b.innerHTML='<div class="note">O Pesca Arcade usa estes componentes de terceiros. Os textos das licenças ficam no original, em inglês.</div>'
+      +'<div class="note">Desce Anzol v'+APP_VERSION+' · O progresso fica salvo só neste aparelho.</div>';}
+  else if(panel==='licencas'){T.textContent='Licenças';b.innerHTML='<div class="note">O Desce Anzol usa estes componentes de terceiros. Os textos das licenças ficam no original, em inglês.</div>'
       +LIC.map(l=>'<div class="row"><div class="inf"><b>'+l[0]+'</b><small>'+l[1]+'</small><div class="d">'+l[2]+'<br>Licença: '+l[3]+'</div></div></div>').join('')
       +'<h3>MIT License</h3><div class="lic">'+LIC_MIT+'</div><h3>SIL Open Font License 1.1</h3><div class="lic">'+LIC_OFL+'</div>';}
   else if(panel==='legend'){T.textContent='Chefão capturado!';const f=FISH[legCard.id];
@@ -1483,7 +1483,7 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='chestad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const v=chestAmt();S.coins+=v;S.chestAt=Date.now()+3*3600*1000;banner('<b>+'+fmt(v)+' moedas</b>Baú aberto!');coinFly(12);jingle([660,880,1100]);});return;}
   else if(a==='daily'){if(dailyReady()){const n=dailyN(),v=dailyAmt(n);S.streak={day:dkey(),n};S.coins+=v;if(n===7)ITEMS.forEach(it=>S.items[it.k]++);ensurePass();S.pass.xp+=PASS_XP.diario;const pmsg=checkPass();banner('<b>+'+fmt(v)+' moedas</b>Bônus do dia '+n+'!'+(pmsg.length?'<br>'+pmsg.join('<br>'):''),pmsg.length?3600:2600);coinFly(12);jingle([523,659,784,1047]);}}
   else if(a==='dailych'){startDaily();updateHud();return;}
-  else if(a==='share'||a==='sharel'||a==='sharedaily'){const s=a==='share'?shareText():a==='sharedaily'?dailyText():'Pesquei o chefão '+FISH[legCard.id].name+' no Pesca Arcade e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.',out=$('shareout')||t.parentNode,
+  else if(a==='share'||a==='sharel'||a==='sharedaily'){const s=a==='share'?shareText():a==='sharedaily'?dailyText():'Pesquei o chefão '+FISH[legCard.id].name+' no Desce Anzol e ganhei '+fmt(legCard.val)+' moedas! Duvido você conseguir.',out=$('shareout')||t.parentNode,
       fail=()=>{if($('shareout'))$('shareout').innerHTML='<textarea rows="6" readonly>'+s+'</textarea><div class="note">Segure o texto para copiar.</div>';else banner(s.replace(/\n/g,'<br>'),5000);};
     try{navigator.clipboard.writeText(s).then(()=>{if($('shareout'))$('shareout').innerHTML='<div class="note">Copiado! Cole na conversa ou onde quiser.</div>';else banner('<b>Copiado!</b>Cole na conversa ou onde quiser.');},fail);}catch(err){fail();}return;}
   checkAch();updateHud();save();if(panel)render();

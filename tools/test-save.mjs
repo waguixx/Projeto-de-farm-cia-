@@ -706,11 +706,16 @@ await run('Ajustes > Licenças', v1, async p => {
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
   const rc = (...a) => spawnSync(process.execPath, ['tools/release-check.mjs', ...a], { encoding: 'utf8' });
   const r1 = rc(), r2 = rc('--allow-test');
-  check('release:check: recusa o projeto em modo teste', r1.status === 1 && /LIVE\.ads/.test(r1.stdout) && /ADMOB\.testing/.test(r1.stdout) && /3940256099942544/.test(r1.stdout) && /PRIVACY_URL/.test(r1.stdout) && /appId/.test(r1.stdout) && /interstitialId/.test(r1.stdout), r1.stdout);
+  check('release:check: recusa o projeto em modo teste', r1.status === 1 && /LIVE\.ads/.test(r1.stdout) && /ADMOB\.testing/.test(r1.stdout) && /3940256099942544/.test(r1.stdout) && /PRIVACY_URL/.test(r1.stdout) && !/appId/.test(r1.stdout) && /interstitialId/.test(r1.stdout), r1.stdout);
   check('release:check --allow-test: só avisa', r2.status === 0, r2.stdout);
   const d = mkdtempSync((await import('node:os')).tmpdir() + '/pesca-rc-'); mkdirSync(d + '/src', { recursive: true });
   writeFileSync(d + '/src/platform.ts', readFileSync('src/platform.ts', 'utf8').replace(/ads: false, iap: false/, 'ads: true, iap: true').replace("ca-app-pub-3940256099942544/5224354917", 'ca-app-pub-1111111111111111/2222222222').replace("ca-app-pub-3940256099942544/1033173712", 'ca-app-pub-1111111111111111/3333333333').replace('testing: true,', 'testing: false,'));
   writeFileSync(d + '/src/game.js', readFileSync('src/game.js', 'utf8').replace("PRIVACY_URL=''", "PRIVACY_URL='https://exemplo.invalid/privacidade.html'"));
+  const config = JSON.parse(readFileSync('capacitor.config.json', 'utf8'));
+  check('nome e identificador do app', config.appId === 'com.lambarijogos.pesca' && config.appName === 'Desce Anzol');
+  writeFileSync(d + '/capacitor.config.json', JSON.stringify({ ...config, appId: 'com.pescaarcade.app' }));
+  const antigo = rc('--root', d);
+  check('release:check: recusa o identificador provisório', antigo.status === 1 && /appId/.test(antigo.stdout));
   writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca', server: { androidScheme: 'https', hostname: 'localhost' } }));
   const r3 = rc('--root', d);
   check('release:check: passa com tudo configurado', r3.status === 0, r3.stdout);

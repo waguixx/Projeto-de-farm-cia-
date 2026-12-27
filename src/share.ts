@@ -27,7 +27,7 @@ export function drawCard(o: CardOpts): HTMLCanvasElement {
   c.fillStyle = 'rgba(255,255,255,.22)';
   for (let i = 0; i < 26; i++) { const r = 5 + ((i * 37) % 17); c.beginPath(); c.arc((i * 211 + 60) % W, (i * 389 + 120) % H, r, 0, 7); c.fill(); }
   // logo
-  txt(c, 'PESCA', W / 2, 150, 104, '#fff', '#06283a', 18); txt(c, 'ARCADE', W / 2, 252, 118, '#ffd23f', '#6a3500', 18);
+  txt(c, 'DESCE', W / 2, 150, 104, '#fff', '#06283a', 18); txt(c, 'ANZOL', W / 2, 252, 118, '#ffd23f', '#6a3500', 18);
   // faixa de título
   const ts = fit(c, o.title, 58, 800); c.font = `${ts}px ${F}`; const tw = Math.max(420, c.measureText(o.title).width + 110);
   rr(c, W / 2 - tw / 2, 300, tw, 96, 48); c.fillStyle = o.gold ? '#ff9800' : '#0b84aa'; c.fill(); c.lineWidth = 8; c.strokeStyle = '#fff'; c.stroke();
@@ -52,7 +52,7 @@ export function drawCard(o: CardOpts): HTMLCanvasElement {
 
 export type ShareResult = 'shared' | 'saved' | 'cancelled' | 'failed';
 /** `url` (o GAME_URL, quando existir) vai à parte no navigator.share, para o link ficar clicável; sai do texto para não repetir. */
-export async function shareCanvas(cv: HTMLCanvasElement, text: string, name = 'pesca-arcade.png', url = ''): Promise<ShareResult> {
+export async function shareCanvas(cv: HTMLCanvasElement, text: string, name = 'desce-anzol.png', url = ''): Promise<ShareResult> {
   try {
     const blob: Blob | null = await new Promise(r => cv.toBlob(r, 'image/png'));
     if (!blob) return 'failed';
@@ -60,7 +60,7 @@ export async function shareCanvas(cv: HTMLCanvasElement, text: string, name = 'p
     try {
       const file = new File([blob], name, { type: 'image/png' });
       if (nav.canShare && nav.canShare({ files: [file] })) {
-        const data: any = { files: [file], text, title: 'Pesca Arcade' };
+        const data: any = { files: [file], text, title: 'Desce Anzol' };
         if (url) { data.url = url; data.text = text.split('\n' + url).join(''); }
         await nav.share(data); return 'shared';
       }

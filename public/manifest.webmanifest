@@ -1,7 +1,7 @@
 {
-  "name": "Pesca Arcade",
-  "short_name": "Pesca Arcade",
-  "description": "Fisgue os peixes, desvie dos perigos e explore quatro mares.",
+  "name": "Desce Anzol",
+  "short_name": "Desce Anzol",
+  "description": "Desvie na descida, fisgue os peixes valiosos do fundo e encare os chefões.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",

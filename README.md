@@ -1,4 +1,4 @@
-# Pesca Arcade
+# Desce Anzol
 
 Jogo arcade de pesca para celular, em português do Brasil. Canvas 2D com água em shader WebGL,
 áudio gerado por código, instalável como PWA e preparado para virar APK.

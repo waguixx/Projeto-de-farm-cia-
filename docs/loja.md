@@ -1,4 +1,4 @@
-# Ficha da loja e divulgação · Pesca Arcade
+# Ficha da loja e divulgação · Desce Anzol
 
 Material do **Lote 9** (auditoria 2026-12-22). Tudo em pt-BR e sem marcas reais.
 O que depende de conta, endereço ou decisão do Wagner está marcado com `[ENTRE COLCHETES]` e listado no fim,
@@ -21,22 +21,20 @@ mesmo cartão de compartilhar do jogo (`drawCard`).
 
 ## 1. Textos da ficha (Play Console > Presença na loja > Detalhes do app)
 
-**Nome do app** (máx. 30) — 27 caracteres:
+**Nome do app** (26 de 30 caracteres)
 
-> Pesca Arcade: Jogo de Pesca
+> Desce Anzol: Jogo de Pesca
 
-Alternativa se o Wagner escolher um nome de marca (ver "Nome e marca"): `[MARCA]: Pesca Arcade`.
+**Descrição curta** (74 de 80 caracteres)
 
-**Descrição curta** (máx. 80) — 78 caracteres:
-
-> Fisgue peixes, fuja dos perigos e encare chefões em 4 mares. Funciona offline.
+> Desvie na descida, fisgue os peixes valiosos do fundo e encare os chefões.
 
 **Descrição completa** (máx. 4.000):
 
 ```
 Jogue a linha, desça fundo e volte com o barco cheio!
 
-Pesca Arcade é um jogo de pesca rápido e colorido, feito para jogar com um dedo só. Arraste o anzol para
+Desce Anzol é um jogo de pesca rápido e colorido, feito para jogar com um dedo só. Arraste o anzol para
 fisgar os peixes, desvie dos perigos e suba antes que o fôlego acabe. Cada pescaria rende moedas para
 melhorar o seu equipamento e chegar cada vez mais fundo.
 
@@ -168,7 +166,7 @@ Fiz {MOEDAS} moedas na Pesca do Dia 🐟 Consegue me passar? [LINK]
 
 **Instagram / Facebook (post com o cartão de recorde ou a og-image):**
 ```
-🎣 Pesca Arcade: jogue a linha, desvie dos perigos e encare os chefões em 4 mares.
+🎣 Desce Anzol: jogue a linha, desvie dos perigos e encare os chefões em 4 mares.
 ✔ Funciona offline  ✔ Sem cadastro  ✔ Zero banners
 Todo dia um mar novo, igual para todo mundo. Desafie os amigos!
 Jogue: [LINK]
@@ -183,7 +181,7 @@ Jogue: [LINK]
 
 **Texto do anúncio de lançamento (site/README, depois de publicar):**
 ```
-Pesca Arcade chegou! Um jogo de pesca rápido, feito para celular, que abre no navegador e funciona offline.
+Desce Anzol chegou! Um jogo de pesca rápido, feito para celular, que abre no navegador e funciona offline.
 4 mares, 32 peixes, chefões, missões diárias e a Pesca do Dia, com o mesmo mar para todo mundo.
 Grátis, sem cadastro e sem banners. [LINK]
 ```
@@ -192,10 +190,7 @@ Grátis, sem cadastro e sem banners. [LINK]
 
 ## 6. Nome e marca (Jurídico)
 
-- "Pesca Arcade" é **descritivo** (pesca + arcade). Ajuda na busca, mas é fraco para registrar como marca e pode existir
-  app com nome parecido. **Não foi possível pesquisar a loja nem o INPI daqui (sem rede).**
-- Antes de publicar, o Wagner deve: buscar "Pesca Arcade" na Play Store e na busca de marcas do INPI (classe 9 e 41) e
-  decidir entre manter o nome ou usar `[MARCA]: Pesca Arcade`.
+- Antes de publicar, Wagner precisa conferir "Desce Anzol" na Play Store e no INPI (classes 9 e 41).
 - Conferido no jogo: nomes de peixes são espécies comuns (lambari, tucunaré, pirarucu...) ou criaturas genéricas
   (kraken, peixe-dragão); visuais do barco têm nomes genéricos (Clássico, Banana, Flamingo, Pirata, Dourado, Neon);
   nenhum personagem, logo ou marca real. A política de privacidade cita Google/AdMob/Google Play porque a lei exige
@@ -223,7 +218,7 @@ Grátis, sem cadastro e sem banners. [LINK]
    - `GAME_URL` em `src/game.js` (link nas imagens e textos compartilhados);
    - `og:url` e `og:image` absolutos no `index.html` (ex.: `https://SEU-ENDERECO/og-image.jpg`), no lugar do comentário.
 3. **Publicar a política:** preencher `docs/privacidade.html`, copiar para `public/privacidade.html` (vai junto no `dist/`, ex.: `https://SEU-ENDERECO/privacidade.html`), com a `[DATA DE PUBLICAÇÃO]`, e preencher `PRIVACY_URL` em `src/game.js` (sem isso o `release:check` trava o build da loja).
-4. **Nome de marca:** manter "Pesca Arcade" ou usar `[MARCA]: Pesca Arcade`, depois de pesquisar Play Store e INPI.
+4. **Nome de marca:** conferir "Desce Anzol" na Play Store e no INPI.
 5. **Público-alvo: 13+** (decidido no Tribunal de 2026-12-22, por causa do anúncio entre partidas; fora de Famílias): define a seção 7 da política, a Política para Famílias e o `maxAdContentRating`/`tagForChildDirectedTreatment` em `src/platform.ts`.
 6. **Contas:** Play Console (conta de desenvolvedor, teste fechado de 12 testadores por 14 dias em conta pessoal nova) e AdMob (mensagem de consentimento GDPR criada no painel).
 7. **Formulários da Play Console:** preencher Segurança dos dados, Anúncios, ID de publicidade, Classificação (IARC) e Público-alvo com as respostas deste docs e conferir o item de compras no formulário.

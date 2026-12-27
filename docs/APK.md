@@ -26,8 +26,7 @@ npm run android:open     # abre no Android Studio
 No Android Studio: **Build > Generate Signed App Bundle / APK**. Para a Play Store, gere um
 **AAB** assinado. Guarde bem o arquivo da chave (keystore) e a senha: sem eles não dá para atualizar o app.
 
-Antes de publicar, troque o `appId` em `capacitor.config.json` (`com.pescaarcade.app`) por um seu,
-por exemplo `br.com.seunome.pescaarcade`. Ele não pode mudar depois da primeira publicação.
+O Desce Anzol usa o `appId` `com.lambarijogos.pesca` em `capacitor.config.json`. Mantenha esse identificador em todas as atualizações.
 
 Ícone: na ficha da loja use `docs/loja/play-store-512.png` (512x512, quadrado: a Play Store arredonda os cantos
 sozinha) e o gráfico de recursos `docs/loja/destaque-1024x500.jpg`. No Android Studio, **New > Image Asset** com
@@ -154,7 +153,7 @@ aberto, fecha o app. Na PWA não muda nada.
 | `ADMOB.rewardedId` com o ID de teste do Google (`ca-app-pub-3940256099942544...`) | `src/platform.ts` |
 | `ADMOB.interstitialId` com o ID de teste do Google (`ca-app-pub-3940256099942544...`) | `src/platform.ts` |
 | `PRIVACY_URL` vazio | `src/game.js` (endereço da política publicada) |
-| `appId` provisório `com.pescaarcade.app` | `capacitor.config.json` |
+| `appId` ausente ou provisório | `capacitor.config.json` |
 
 Fora da trava, mas também obrigatórios: App ID do AdMob no `AndroidManifest.xml` (seção 2), produtos
 criados na Play Console com os IDs da tabela `SKUS` (seção 3), mensagem de consentimento no AdMob e

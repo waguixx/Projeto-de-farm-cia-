@@ -1,6 +1,6 @@
 {
-  "appId": "com.pescaarcade.app",
-  "appName": "Pesca Arcade",
+  "appId": "com.lambarijogos.pesca",
+  "appName": "Desce Anzol",
   "webDir": "dist",
   "backgroundColor": "#041520",
   "server": { "androidScheme": "https", "hostname": "localhost" },
