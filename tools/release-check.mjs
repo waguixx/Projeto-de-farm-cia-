@@ -1,6 +1,8 @@
 // Trava de release (AR-I1): recusa gerar o app da loja enquanto algo ainda estiver em modo teste.
 // Uso: npm run release:check            -> falha (código 1) se houver pendência
-//      node tools/release-check.mjs --allow-test   -> só avisa (builds internos de teste)
+//      node tools/release-check.mjs --allow-test   -> só avisa (builds internos de teste), menos o que põe o save em risco
+// Tribunal 2026-12-23 (Lote N): sem "server" fixo em capacitor.config.json o save do APK pode mudar de origem numa
+// atualização do Capacitor e sumir; isso reprova até o build interno de teste.
 //      --root <pasta>                    -> confere outra cópia do projeto (usado nos testes)
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +33,10 @@ if (!rewarded || rewarded.startsWith(TESTE_GOOGLE)) erros.push('ADMOB.rewardedId
 if (!inter || inter.startsWith(TESTE_GOOGLE)) erros.push('ADMOB.interstitialId ainda é o ID de teste do Google (' + TESTE_GOOGLE + '...)');
 if (!privacy.trim()) erros.push('PRIVACY_URL está vazio em src/game.js');
 if (!capCfg.appId || capCfg.appId === PROVISORIO) erros.push('appId de capacitor.config.json ainda é o provisório (' + PROVISORIO + ')');
+const sv = capCfg.server || {};
+const fixos = sv.androidScheme === 'https' && sv.hostname === 'localhost' ? [] : ['capacitor.config.json sem "server": { "androidScheme": "https", "hostname": "localhost" } (o save do APK mora em https://localhost e não pode mudar de origem)'];
 
-if (!erros.length) { console.log('release:check ok: nada em modo teste.'); process.exit(0); }
-console.log((allowTest ? 'release:check (build interno de teste, --allow-test): pendências ignoradas' : 'release:check FALHOU: o app ainda não pode ir para a loja') + '\n- ' + erros.join('\n- '));
-process.exit(allowTest ? 0 : 1);
+if (!erros.length && !fixos.length) { console.log('release:check ok: nada em modo teste.'); process.exit(0); }
+if (fixos.length) console.log('release:check FALHOU (vale também para o build interno de teste):\n- ' + fixos.join('\n- '));
+if (erros.length) console.log((allowTest ? 'release:check (build interno de teste, --allow-test): pendências ignoradas' : 'release:check FALHOU: o app ainda não pode ir para a loja') + '\n- ' + erros.join('\n- '));
+process.exit(fixos.length || !allowTest ? 1 : 0);

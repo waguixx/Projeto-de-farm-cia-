@@ -331,18 +331,52 @@ await run('lowfx=true de save antigo', { ...v1, cfg: { music: true, sfx: true, v
   const q = await p.evaluate(() => ({ lowfx: __pesca.S.cfg.lowfx, ok: __pesca.waterOk }));
   check('lowfx: desligar em Ajustes liga a água de novo', q.lowfx === false && q.ok, JSON.stringify(q));
 });
+// Guarda de FPS (Tribunal 2026-12-23, Lote N): 5 quadros seguidos acima de 100 ms ligam o modo leve na hora; o veredito vai para a
+// chave própria "pesca-perf" (com a versão do app), fora do save; S.cfg.lowfx não muda
+const semWebgl = async (p, nome) => { if (await p.evaluate(() => __pesca.waterOk)) return false; check(nome + ': navegador de teste sem WebGL (pulado)', true); return true; };
 await run('guarda de FPS', v1, async p => {
-  const ok0 = await p.evaluate(() => __pesca.waterOk);
-  if (!ok0) { check('guarda de FPS: navegador de teste sem WebGL (pulado)', true); return; }
-  const a = await p.evaluate(() => { const P = __pesca; for (let i = 0; i < 400; i++) P.fpsGuard(.5); return { auto: P.lowfxAuto, ok: P.waterOk }; });
-  check('guarda: quadros >100 ms (aba voltando, anúncio) não contam', !a.auto && a.ok, JSON.stringify(a));
-  const b = await p.evaluate(() => { const P = __pesca; for (let i = 0; i < 400; i++) P.fpsGuard(1 / 30); P.save(); return { auto: P.lowfxAuto, ok: P.waterOk, ctx: P.waterCtx, cfg: P.S.cfg.lowfx, salvo: JSON.parse(localStorage.getItem('pesca-arcade-v1')).cfg.lowfx }; });
-  check('guarda: 30 fps contínuos desligam o shader só nesta sessão (não grava lowfx)', b.auto && !b.ok && !b.cfg && b.salvo === false, JSON.stringify(b));
-  await p.waitForTimeout(200);
-  check('guarda: ao desligar, o contexto WebGL é liberado', !(await p.evaluate(() => __pesca.waterCtx)));
+  if (await semWebgl(p, 'guarda de FPS')) return;
+  await p.waitForFunction(() => __pesca.guardReady);
+  const a = await p.evaluate(() => { const P = __pesca; P.fpsGuard(.5); P.fpsGuard(1 / 60); for (let i = 0; i < 6; i++) { for (let k = 0; k < 4; k++) P.fpsGuard(.15); P.fpsGuard(1 / 60); } return { auto: P.lowfxAuto, ok: P.waterOk }; });
+  check('guarda: quadro longo isolado e até 4 seguidos não derrubam', !a.auto && a.ok, JSON.stringify(a));
+  const h = await p.evaluate(() => { const P = __pesca; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); for (let i = 0; i < 20; i++) P.fpsGuard(.15); delete document.hidden; return { auto: P.lowfxAuto, ok: P.waterOk }; });
+  check('guarda: com a aba escondida nada conta', !h.auto && h.ok, JSON.stringify(h));
+  const b = await p.evaluate(() => { const P = __pesca; for (let i = 0; i < 400; i++) P.fpsGuard(1 / 30); P.save(); return { auto: P.lowfxAuto, ok: P.waterOk, cfg: P.S.cfg.lowfx, salvo: JSON.parse(localStorage.getItem('pesca-arcade-v1')).cfg.lowfx, perf: JSON.parse(localStorage.getItem('pesca-perf') || 'null') }; });
+  check('guarda: 30 fps contínuos desligam o shader e gravam o veredito em pesca-perf (não em lowfx)', b.auto && !b.ok && !b.cfg && b.salvo === false && b.perf && b.perf.v === '2.0.0' && b.perf.lite === 1, JSON.stringify(b));
+  check('guarda: ao desligar, o contexto WebGL é liberado', await p.waitForFunction(() => !__pesca.waterCtx, null, { timeout: 3000 }).then(() => true, () => false));
   await p.reload(); await p.waitForFunction(() => !!window.__pesca);
-  check('guarda: ao reabrir o jogo, a água volta', await p.evaluate(() => __pesca.waterOk && !__pesca.lowfxAuto && __pesca.S.cfg.lowfx === false));
+  const c = await p.evaluate(() => ({ auto: __pesca.lowfxAuto, ok: __pesca.waterOk, ctx: __pesca.waterCtx, cfg: __pesca.S.cfg.lowfx }));
+  check('guarda: ao reabrir, já abre leve sem criar o contexto WebGL, e S.cfg.lowfx continua falso', c.auto && !c.ok && !c.ctx && c.cfg === false, JSON.stringify(c));
+  await p.evaluate(() => { __pesca.openPanel('config'); document.querySelector('[data-k="lowfx"]').click(); });
+  const d = await p.evaluate(() => ({ auto: __pesca.lowfxAuto, ok: __pesca.waterOk, cfg: __pesca.S.cfg.lowfx, perf: localStorage.getItem('pesca-perf') }));
+  check('guarda: desligar Gráficos leves em Ajustes religa a água e apaga o veredito', !d.auto && d.ok && d.cfg === false && d.perf === null, JSON.stringify(d));
 });
+await run('guarda: quadros de 120 ms por 3 s', v1, async p => {
+  if (await semWebgl(p, 'guarda 120 ms')) return;
+  await p.waitForFunction(() => __pesca.guardReady);
+  const r = await p.evaluate(() => new Promise(res => { const t0 = performance.now(); let n = 0, at = 0;
+    const f = () => { const a = performance.now(); while (performance.now() - a < 120) { /* quadro lento de verdade */ } n++; if (!at && __pesca.lowfxAuto) at = performance.now() - t0;
+      if (performance.now() - t0 < 3000) requestAnimationFrame(f); else res({ n, at: Math.round(at), auto: __pesca.lowfxAuto, ok: __pesca.waterOk, cfg: __pesca.S.cfg.lowfx, perf: JSON.parse(localStorage.getItem('pesca-perf') || 'null') }); };
+    requestAnimationFrame(f); }));
+  check('quadros de 120 ms: modo leve em menos de 1,5 s, veredito em pesca-perf com a versão do app', r.auto && !r.ok && r.cfg === false && r.at > 0 && r.at < 1500 && !!r.perf && r.perf.v === '2.0.0' && r.perf.lite === 1, JSON.stringify(r));
+  await p.reload(); await p.waitForFunction(() => !!window.__pesca);
+  const b = await p.evaluate(() => ({ auto: __pesca.lowfxAuto, ok: __pesca.waterOk, ctx: __pesca.waterCtx, gl: document.getElementById('gl').style.display, cfg: __pesca.S.cfg.lowfx, salvo: JSON.parse(localStorage.getItem('pesca-arcade-v1')).cfg.lowfx }));
+  check('ao recarregar, o jogo já abre leve (sem contexto WebGL) e o save não muda', b.auto && !b.ok && !b.ctx && b.gl === 'none' && b.cfg === false && b.salvo === false, JSON.stringify(b));
+});
+await run('guarda: um quadro isolado de 500 ms', v1, async p => {
+  if (await semWebgl(p, 'guarda 500 ms')) return;
+  await p.waitForFunction(() => __pesca.guardReady);
+  const r = await p.evaluate(() => new Promise(res => { let n = 0;
+    const f = () => { if (n === 30) { const a = performance.now(); while (performance.now() - a < 500) { /* 1 quadro de 500 ms */ } } n++; if (n < 120) requestAnimationFrame(f); else res({ auto: __pesca.lowfxAuto, ok: __pesca.waterOk, perf: localStorage.getItem('pesca-perf') }); };
+    requestAnimationFrame(f); }));
+  check('um quadro isolado de 500 ms não derruba a água nem grava veredito', !r.auto && r.ok && r.perf === null, JSON.stringify(r));
+});
+await run('save antigo pesca-arcade-v1 com veredito de outra versão', v1, async p => {
+  const s = await S(p);
+  check('save antigo (formato original) carrega: moedas, mar, melhorias, álbum, visual e pérolas', s.coins >= 12345 && s.scene === 1 && s.up.rod === 6 && s.up.hook === 2 && s.album.lambari.n === 30 && s.skin === 1 && s.pearls === 1 && s.casts === 57, JSON.stringify({ c: s.coins, sc: s.scene, up: s.up }));
+  check('desempenho fica fora do save (sem campo novo; lowfx do jogador falso)', !('perf' in s) && s.cfg.lowfx === false && await p.evaluate(() => !('perf' in JSON.parse(localStorage.getItem('pesca-arcade-v1')))));
+  if (!(await semWebgl(p, 'veredito de outra versão'))) check('veredito gravado por outra versão do app é ignorado (o shader tenta de novo)', await p.evaluate(() => __pesca.waterOk && !__pesca.lowfxAuto));
+}, { init: [() => { localStorage.setItem('pesca-perf', JSON.stringify({ v: '1.9.0', lite: 1, t: 1 })); }, null] });
 await run('contexto WebGL perdido e devolvido', v1, async p => {
   const ok0 = await p.evaluate(() => __pesca.waterOk);
   if (!ok0) { check('contexto: navegador de teste sem WebGL (pulado)', true); return; }
@@ -356,8 +390,9 @@ function stubNativo(o) {
   const log = window.__stubLog = [];
   window.Capacitor = { isNativePlatform: () => true, Plugins: {
     App: { addListener: (ev, cb) => { log.push('listen:' + ev); if (ev === 'backButton') window.__back = cb; return { remove() {} }; }, exitApp: () => { log.push('exitApp'); } },
-    AdMob: { requestConsentInfo: async () => { log.push('consentInfo'); return { status: o.consent || 'REQUIRED', isConsentFormAvailable: true }; }, showConsentForm: async () => { log.push('consentForm'); return { status: 'OBTAINED' }; },
-      initialize: async cfg => { log.push('initialize:' + JSON.stringify(cfg)); }, prepareRewardVideoAd: async () => { log.push('prepare'); }, showRewardVideoAd: async () => ({ type: 'coin', amount: 1 }) } } };
+    AdMob: { requestConsentInfo: async () => { log.push('consentInfo'); return { status: o.consent || 'REQUIRED', isConsentFormAvailable: true, canRequestAds: true, privacyOptionsRequirementStatus: o.priv || 'NOT_REQUIRED' }; }, showConsentForm: async () => { log.push('consentForm'); return { status: 'OBTAINED' }; },
+      initialize: async cfg => { log.push('initialize:' + JSON.stringify(cfg)); }, prepareRewardVideoAd: async a => { log.push('prepare:' + JSON.stringify(a)); }, prepareInterstitial: async a => { log.push('inter:' + JSON.stringify(a)); },
+      showRewardVideoAd: async () => ({ type: 'coin', amount: 1 }) } } };
   if (!o.loja) return;
   const H = { approved: [], verified: [], finished: [] }, KEY = '__stubTx';
   const persist = () => sessionStorage.setItem(KEY, JSON.stringify(rec.transactions.map(t => ({ sku: t.products[0].id, id: t.transactionId, state: t.state }))));
@@ -480,13 +515,18 @@ await run('botão Voltar do Android', v1, async p => {
   await p.evaluate(() => { __pesca.closePanel(); window.__back(); });
   check('Voltar: parado no barco e sem nada aberto, fecha o app', (await log(p)).includes('exitApp'));
 }, nativo({ loja: false }));
-for (const consent of ['REQUIRED', 'NOT_REQUIRED']) await run('AdMob: consentimento ' + consent, v1, async p => {
+for (const [consent, priv] of [['REQUIRED', 'REQUIRED'], ['NOT_REQUIRED', 'NOT_REQUIRED']]) await run('AdMob: consentimento ' + consent, v1, async p => {
   await p.evaluate(async () => { __pesca.LIVE.ads = true; await __pesca.initPlatform(); }); await p.waitForTimeout(100);
   const l = await log(p), i = k => l.findIndex(x => x.startsWith(k));
   const ini = l.find(x => x.startsWith('initialize:')) || '', cfg = JSON.parse(ini.slice(11) || '{}');
   check(`AdMob (${consent}): consentimento antes de initialize e do preload`, i('consentInfo') >= 0 && i('consentInfo') < i('initialize') && i('initialize') < i('prepare') && (consent === 'REQUIRED' ? i('consentForm') > i('consentInfo') && i('consentForm') < i('initialize') : i('consentForm') < 0), l.join(','));
   check(`AdMob (${consent}): classificação G e marcações de idade provisórias`, cfg.maxAdContentRating === 'General' && cfg.tagForUnderAgeOfConsent === false && cfg.tagForChildDirectedTreatment === false && cfg.initializeForTesting === true, ini);
-}, nativo({ loja: false, consent }));
+  const pr = l.filter(x => x.startsWith('prepare:') || x.startsWith('inter:'));
+  check(`AdMob (${consent}): vídeo e intersticial pedidos como não personalizados (npa)`, pr.length >= 2 && pr.every(x => JSON.parse(x.slice(x.indexOf(':') + 1)).npa === true) && pr.some(x => x.startsWith('inter:')), pr.join(' | '));
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('config'); });
+  const rev = await p.evaluate(() => !!document.querySelector('#mbody [data-act="adpriv"]'));
+  check(`AdMob (UMP ${priv}): "Revisar anúncios" ${priv === 'REQUIRED' ? 'aparece' : 'não aparece'}`, rev === (priv === 'REQUIRED'));
+}, nativo({ loja: false, consent, priv }));
 await run('importar progresso preserva compras', { ...v1, noads: true, x2: false, starter: true }, async p => {
   await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('config'); document.querySelector('#mbody [data-act="import"]').click();
     const j = JSON.parse(JSON.stringify(__pesca.S)); j.noads = false; j.x2 = true; j.starter = false; j.coins = 999; j.txDone = ['GPA.OUTRO'];
@@ -510,7 +550,7 @@ await run('intersticial: save inválido', { ...v1, d0: 'ontem', inter: { d: 5, n
   // seja qual for o relógio real (antes, Date.now() + 10 min falhava perto da virada do dia). A sessão começa nele e o relógio
   // fica 10 min à frente (passa da carência do início da sessão); anúncio de teste que conta as exibições
   const prep = p => p.evaluate(() => { const q = __pesca; document.getElementById('splash').style.display = 'none'; window.__clk = new Date(2026, 5, 15, 9, 0, 0).getTime(); window.__interNow = () => window.__clk;
-    q.interNewSession(); window.__clk += 10 * 60e3;
+    q.interNewSession(); window.__clk += 10 * 60e3; q.INTER.delayMs = 0; // as regras sem a espera de 600 ms (testada à parte)
     window.__shown = 0; q.INTER_AD.live = () => true; q.INTER_AD.show = () => { window.__shown++; return Promise.resolve(true); }; });
   const R = { total: 10, list: [], combo: 1, depth: 5, rec: false, news: [], msgs: [], daily: '', leg: null, dbl: false, share: false };
   const fecha = (p, r) => p.evaluate(async r => { const q = __pesca; q.showResult(r); q.closeResult(); q.closeResult(); await new Promise(f => setTimeout(f, 30)); return { shown: window.__shown, inter: { ...q.S.inter }, why: q.interWhy({}) }; }, r);
@@ -570,6 +610,25 @@ await run('intersticial: save inválido', { ...v1, d0: 'ontem', inter: { d: 5, n
     const r = await p.evaluate(async () => { const q = __pesca; q.INTER_AD.show = () => { window.__shown++; return Promise.resolve(false); }; q.maybeInter({}); await new Promise(f => setTimeout(f, 30)); const w = q.interWhy({}); return { shown: window.__shown, n: q.S.inter.n, adOn: q.adOn, w }; });
     check('intersticial: falhou, o jogo segue sem nova tentativa', r.shown === 1 && r.n === 0 && !r.adOn && r.w === 'lancamentos', JSON.stringify(r));
   });
+  // Tribunal 2026-12-23 (Lote N, jurídico-6): o intersticial abre 600 ms depois do toque que fechou o resultado e trava o lançamento
+  await run('intersticial: espera 600 ms', base, async p => {
+    await prep(p);
+    await p.evaluate(R => { const q = __pesca; q.INTER.delayMs = 600; q.INTER_AD.show = () => { window.__shown++; window.__at = performance.now(); return Promise.resolve(true); };
+      q.showResult(R); q.closeResult(); q.closeResult(); window.__t0 = performance.now(); }, R);
+    const a = await p.evaluate(() => window.__shown);
+    await p.waitForTimeout(350); await p.mouse.click(195, 520);
+    const b = await p.evaluate(() => ({ ph: __pesca.G.phase, shown: window.__shown, dt: Math.round(performance.now() - window.__t0) }));
+    const ok = await p.waitForFunction(() => window.__shown === 1, null, { timeout: 5000 }).then(() => true, () => false);
+    const dt = await p.evaluate(() => Math.round(window.__at - window.__t0));
+    check('intersticial: não abre no toque que fecha o resultado; abre depois de 600 ms', a === 0 && ok && dt >= 590, JSON.stringify({ a, dt }));
+    check('intersticial: toque na água durante a espera não lança a linha', b.ph === 'idle' && (b.shown === 0 || b.dt >= 600), JSON.stringify(b));
+    await p.evaluate(R => { const q = __pesca; window.__clk += 6 * 60e3; q.S.inter.c = 9; q.showResult(R); q.closeResult(); q.closeResult(); q.openPanel('shop'); }, R);
+    await p.waitForTimeout(800);
+    const c = await p.evaluate(() => ({ shown: window.__shown, c: __pesca.S.inter.c }));
+    check('intersticial: painel aberto durante a espera adia para o próximo resultado (contagem preservada)', c.shown === 1 && c.c === 9, JSON.stringify(c));
+    await p.evaluate(R => { const q = __pesca; q.closePanel(); q.showResult(R); q.closeResult(); q.closeResult(); }, R);
+    check('intersticial: aparece no resultado seguinte', await p.waitForFunction(() => window.__shown === 2, null, { timeout: 5000 }).then(() => true, () => false));
+  });
   // Tribunal 2026-12-23 (QA-2): o Voltar do Android no resultado nunca mostra o intersticial (é saída, não "Continuar")
   await run('Voltar no resultado: sem intersticial', base, async p => {
     await prep(p);
@@ -623,6 +682,25 @@ await run('telas do Lote A', { ...v1, coins: 1234, scene: 0, unlocked: [true, fa
   const { readFileSync } = await import('node:fs');
   check('nenhuma marca real nos textos do jogo (WhatsApp)', !/whatsapp/i.test(readFileSync('src/game.js', 'utf8')));
 });
+// Tribunal 2026-12-23, Lote N: trava de 500 ms na escolha de salvar a pescaria e Ajustes > Licenças
+await run('salvar a pescaria: trava de 500 ms', v1, async p => {
+  const r = await p.evaluate(() => { const P = __pesca, G = P.G; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.startCast(); G.shields = 0; G.hearts = 1;
+    for (let i = 0; i < 3; i++) G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.shock({ kind: 'cut', x: G.hx, y: G.hy }); // o choque derruba 1 dos 3
+    const o = { rev: G.rev, vis: document.getElementById('rev').style.display }; document.getElementById('revyes').click(); document.getElementById('revno').click();
+    o.depois = document.getElementById('rev').style.display; o.ad = document.getElementById('ad').style.display; o.ph = G.phase; return o; });
+  check('toques nos primeiros 500 ms são ignorados (Ver vídeo e Desistir)', r.rev > 0 && r.vis === 'flex' && r.depois === 'flex' && r.ad !== 'flex' && r.ph !== 'idle', JSON.stringify(r));
+  await p.waitForTimeout(550);
+  const b = await p.evaluate(() => { document.getElementById('revyes').click(); return { rev: document.getElementById('rev').style.display, ad: document.getElementById('ad').style.display }; });
+  check('depois de 500 ms, Ver vídeo e salvar funciona', b.rev === 'none' && b.ad === 'flex', JSON.stringify(b));
+});
+await run('Ajustes > Licenças', v1, async p => {
+  await p.evaluate(() => { document.getElementById('splash').style.display = 'none'; __pesca.openPanel('config'); });
+  check('web: sem "Revisar anúncios" (sem anúncios reais)', await p.evaluate(() => !document.querySelector('#mbody [data-act="adpriv"]')));
+  await p.evaluate(() => document.querySelector('#mbody [data-act="lic"]').click());
+  const t = await p.evaluate(() => ({ panel: __pesca.panel, title: document.getElementById('mtitle').textContent, txt: document.getElementById('mbody').textContent, top: document.getElementById('mbody').scrollTop }));
+  const tem = ['Fredoka', 'The Fredoka Project Authors', 'Lilita One', 'Juan Montoreano', 'Reserved Font Name', 'SIL Open Font License 1.1', 'SIL OPEN FONT LICENSE Version 1.1', 'Drifty Co.', '2020-present Ionic', 'Capacitor Community', 'Jean-Christophe HOELT', 'MIT License', 'Permission is hereby granted', 'PERMISSION & CONDITIONS'];
+  check('Licenças: OFL 1.1 das 2 fontes e MIT do Capacitor e dos plugins, com os avisos de copyright', t.panel === 'licencas' && t.title === 'Licenças' && t.top === 0 && tem.every(x => t.txt.includes(x)), tem.filter(x => !t.txt.includes(x)).join(', '));
+});
 { // trava de release (AR-I1)
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
@@ -633,9 +711,16 @@ await run('telas do Lote A', { ...v1, coins: 1234, scene: 0, unlocked: [true, fa
   const d = mkdtempSync((await import('node:os')).tmpdir() + '/pesca-rc-'); mkdirSync(d + '/src', { recursive: true });
   writeFileSync(d + '/src/platform.ts', readFileSync('src/platform.ts', 'utf8').replace(/ads: false, iap: false/, 'ads: true, iap: true').replace("ca-app-pub-3940256099942544/5224354917", 'ca-app-pub-1111111111111111/2222222222').replace("ca-app-pub-3940256099942544/1033173712", 'ca-app-pub-1111111111111111/3333333333').replace('testing: true,', 'testing: false,'));
   writeFileSync(d + '/src/game.js', readFileSync('src/game.js', 'utf8').replace("PRIVACY_URL=''", "PRIVACY_URL='https://exemplo.invalid/privacidade.html'"));
-  writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca' }));
+  writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca', server: { androidScheme: 'https', hostname: 'localhost' } }));
   const r3 = rc('--root', d);
   check('release:check: passa com tudo configurado', r3.status === 0, r3.stdout);
+  // Lote N: sem o "server" fixo o save do APK pode mudar de origem; reprova até o build interno de teste
+  check('capacitor.config.json do projeto tem o server fixo (https://localhost)', (() => { const c = JSON.parse(readFileSync('capacitor.config.json', 'utf8')); return c.server && c.server.androidScheme === 'https' && c.server.hostname === 'localhost'; })());
+  writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca' }));
+  const r4 = rc('--root', d), r5 = rc('--root', d, '--allow-test');
+  check('release:check: vermelho sem o server, também com --allow-test', r4.status === 1 && r5.status === 1 && /server/.test(r4.stdout) && /server/.test(r5.stdout), r4.stdout + r5.stdout);
+  writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca', server: { androidScheme: 'http', hostname: 'localhost' } }));
+  check('release:check: vermelho com androidScheme http', rc('--root', d).status === 1);
 }
 { const { browser, ctx, page: a, errors } = await open(srv.url, { storage: v1 });
   try {

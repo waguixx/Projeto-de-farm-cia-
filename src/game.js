@@ -2,7 +2,7 @@ import {loadState,saveState,clockRolledBack,dayKey,PASS_STEP,WEEK_GOAL} from './
 import {Water} from './water';
 import {AUDIO} from './audio';
 import {drawCard,shareCanvas} from './share';
-import {initPlatform,adsLive,iapLive,showRewarded,showInterstitial,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,adPrivacy,LIVE,IAP} from './platform';
+import {initPlatform,adsLive,iapLive,showRewarded,showInterstitial,purchase,restore,priceOf,setDeliver,isNative,onBack,exitApp,adPrivacy,adPrivacyRequired,LIVE,IAP} from './platform';
 const $=id=>document.getElementById(id);
 const SPLASH=$('splash');
 const app=$('app'),cv=$('c'),ctx=cv.getContext('2d');
@@ -414,7 +414,7 @@ function shock(e){
   for(let i=0;i<n;i++){const l=G.caught.pop();P.push(part({x:G.hx,y:G.hy+10,vx:(Math.random()-.5)*140,vy:70+Math.random()*60,life:1,k:1.1,r:5,col:l.gold?'#ffd23f':l.def.c1,type:'dot',g:0}));}
   if(G.phase==='down')G.time=Math.max(.5,G.time-2);
   addFloat(G.hx,G.hy-18,n?'CHOQUE! -'+n:'CHOQUE!','#fff176',18);burst(G.hx,G.hy,16,'#fff176',170,'star');
-  if(G.hearts<=0){if(G.caught.length&&!G.revived){G.rev=5;$('revtxt').textContent='Você ainda tem '+G.caught.length+' captura'+(G.caught.length>1?'s':'')+' no anzol.';$('revyes').textContent=S.noads?'Salvar a pescaria (grátis)':'Ver vídeo e salvar a pescaria';$('rev').style.display='flex';}else lineCut();}
+  if(G.hearts<=0){if(G.caught.length&&!G.revived){G.rev=5;$('revtxt').textContent='Você ainda tem '+G.caught.length+' captura'+(G.caught.length>1?'s':'')+' no anzol.';$('revyes').textContent=S.noads?'Salvar a pescaria (grátis)':'Ver vídeo e salvar a pescaria';$('rev').style.display='flex';revAt=performance.now();}else lineCut();}
 }
 function catchFish(e){
   e.dead=true;G.combo=G.comboT<2.5?G.combo+1:1;G.comboT=0;G.maxCombo=Math.max(G.maxCombo,G.combo);
@@ -449,12 +449,12 @@ function duelLose(){const e=G.duel.e;G.duel=null;AUDIO.setIntensity(1);S.stats.b
 let adOn=false,hiddenDuringAd=false;
 const AD={live:adsLive,show:showRewarded}; // camada trocável nos testes (stub do vídeo real)
 // fim do vídeo: se o app foi para o fundo durante o vídeo, a pescaria fica pausada ao voltar (QA-8)
-function adEnd(){adOn=false;lastT=0;if(hiddenDuringAd&&G.phase!=='idle')setPaused(true);hiddenDuringAd=false;}
+function adEnd(){adOn=false;lastT=0;holdGuard();if(hiddenDuringAd&&G.phase!=='idle')setPaused(true);hiddenDuringAd=false;}
 function showAd(cb){S.stats.ads++;IN().rw=iNow();if(S.noads){cb();updateHud();save();return;}
   hiddenDuringAd=false;
   if(AD.live()){adOn=true;AUDIO.suspend();AD.show().then(ok=>ok,()=>false).then(ok=>{adEnd();AUDIO.resume();if(ok){cb();updateHud();save();}else{
     // vídeo falhou durante o "salvar a pescaria": a escolha volta para a tela, com o tempo cheio (ENG-6)
-    if(G.rev>0){G.rev=5;$('revbar').style.width='100%';$('rev').style.display='flex';}
+    if(G.rev>0){G.rev=5;$('revbar').style.width='100%';$('rev').style.display='flex';revAt=performance.now();}
     banner('<b>Vídeo indisponível</b>Tente de novo daqui a pouco.',3000);}});return;}
   adOn=true;let n=3;const el=$('ad'),nn=$('adn');el.style.display='flex';nn.textContent=n;
   const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);el.style.display='none';adEnd();cb();updateHud();save();}else nn.textContent=n;},1000);}
@@ -464,7 +464,7 @@ function showAd(cb){S.stats.ads++;IN().rw=iNow();if(S.noads){cb();updateHud();sa
    minutos de cada sessão; no máximo 2 por sessão e 4 por dia (com o relógio alterado o dia não vira).
    Adia para o próximo resultado, sem zerar a contagem: chefão, "dobrar" oferecido, Pesca do Dia, vídeo premiado há <3 min.
    Isentos: Sem Anúncios e 72 h depois de qualquer compra. Se o anúncio falhar, o jogo segue e não tenta de novo agora. */
-const INTER={every:7,gapMs:5*60e3,graceCasts:25,sessGraceMs:3*60e3,sessCap:2,dayCap:4,afterRewardMs:3*60e3,buyFreeMs:72*3600e3,newSessMs:30*60e3};
+const INTER={delayMs:600,every:7,gapMs:5*60e3,graceCasts:25,sessGraceMs:3*60e3,sessCap:2,dayCap:4,afterRewardMs:3*60e3,buyFreeMs:72*3600e3,newSessMs:30*60e3};
 const INTER_AD={live:adsLive,show:showInterstitial}; // camada trocável nos testes e no robô
 const iNow=()=>window.__interNow?window.__interNow():Date.now(); // o robô acelera o relógio só desta regra
 const IN=()=>S.inter||(S.inter={d:'',n:0,c:0,t:0,rw:0,free:0});
@@ -488,9 +488,15 @@ function interWhy(r){
   if(G.phase!=='idle'||adOn||panel||resOn||paused||G.rev>0)return 'tela';
   if(r&&(r.leg||r.dbl||r.daily)||ago(I.rw)<INTER.afterRewardMs)return 'adiado';
   return '';}
+/* Tribunal 2026-12-23 (Lote N, jurídico-6): o anúncio só abre 600 ms depois do toque que fechou o resultado, para o toque seguinte
+   não cair nele. Nesse meio-tempo não dá para lançar (tapCastOk); se algo abrir (painel, app no fundo), fica para o próximo resultado. */
+let interWait=false;
 function maybeInter(r){const why=interWhy(r);
   if(why==='adiado'){if(interDue<0)interDue=S.casts;return;}
   if(why)return;
+  if(window.__simMode||!(INTER.delayMs>0)){showInter();return;}
+  interWait=true;setTimeout(()=>{interWait=false;const w=interWhy(r);if(w==='tela'||document.hidden){if(interDue<0)interDue=S.casts;return;}if(!w)showInter();},INTER.delayMs);}
+function showInter(){
   const I=IN(),late=interDue<0?0:S.casts-interDue;interDue=-1;
   adOn=true;hiddenDuringAd=false;AUDIO.suspend();
   INTER_AD.show().then(ok=>ok,()=>false).then(ok=>{adEnd();AUDIO.resume();
@@ -500,9 +506,9 @@ function maybeInter(r){const why=interWhy(r);
     save();});}
 const noadsLine=()=>!S.noads&&(S.stats.inter||0)>=2&&!storeOff();
 let fading=false,closedAt=-1e9;
-function fadeTo(cb){const f=$('fade');fading=true;f.classList.add('on');setTimeout(()=>{cb();AUDIO.setScene(S.scene);setTimeout(()=>{f.classList.remove('on');fading=false;},120);},210);}
+function fadeTo(cb){const f=$('fade');fading=true;f.classList.add('on');setTimeout(()=>{cb();holdGuard();AUDIO.setScene(S.scene);setTimeout(()=>{f.classList.remove('on');fading=false;},120);},210);}
 // toque que chega durante a transição de mar ou logo depois de fechar um painel não lança a linha (ENG-5/QA-1/QA-3)
-const tapCastOk=()=>!fading&&performance.now()-closedAt>=300;
+const tapCastOk=()=>!fading&&!interWait&&performance.now()-closedAt>=300;
 function addFloat(x,y,text,color,size=16){const f={x:.5,y:.5,text,color,life:.5,size,scr:false};f.x=x;f.y=y;f.life=1;G.floats.push(f);return f;}
 function doPrestige(){const g=pearlGain();if(g<1)return;G.mode=null;S.pearls=(S.pearls||0)+g;S.prestiges=(S.prestiges||0)+1;S.coins=0;S.scene=0;S.unlocked=[true,false,false,false];S.up=Object.assign({},UP0);S.piggy=0;S.earned=0;
   genEnts();closePanel();banner('<b>+'+g+' pérola'+(g>1?'s':'')+'!</b>Barco novo. Agora tudo rende +'+Math.round((pm()-1)*100)+'%.',4200);jingle([523,659,784,1047,1319]);G.flash=.4;}
@@ -1375,9 +1381,13 @@ function render(){
       +(canInstall()?'<div class="row gold"><div class="inf"><b>Instalar o jogo</b><div class="d">Vira um aplicativo na tela inicial e funciona sem internet.</div></div><button class="btn g" data-act="install">Instalar</button></div>':'')
       +'<h3>Privacidade</h3>'
       +(PRIVACY_URL?'<div class="row"><div class="inf"><b>Política de privacidade</b><div class="d">O que o jogo guarda e o que os anúncios usam.</div></div><a class="btn" href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Abrir</a></div>':'')
-      +(adsLive()?'<div class="row"><div class="inf"><b>Revisar anúncios</b><div class="d">Mude a sua escolha sobre anúncios personalizados.</div></div><button class="btn" data-act="adpriv">Revisar</button></div>':'')
+      +(adPrivacyRequired()?'<div class="row"><div class="inf"><b>Revisar anúncios</b><div class="d">Reveja as suas escolhas de privacidade dos anúncios.</div></div><button class="btn" data-act="adpriv">Revisar</button></div>':'')
       +'<div class="row"><div class="inf"><b>Apagar meu progresso</b><div class="d">Apaga moedas, mares, álbum e recordes deste aparelho. Não dá para desfazer.</div></div><button class="btn gray" data-act="wipe">Apagar</button></div><div id="wipeout"></div>'
+      +'<h3>Sobre</h3><div class="row"><div class="inf"><b>Licenças</b><div class="d">Fontes e componentes de terceiros usados no jogo.</div></div><button class="btn gray" data-act="lic">Ver</button></div>'
       +'<div class="note">Pesca Arcade v'+APP_VERSION+' · O progresso fica salvo só neste aparelho.</div>';}
+  else if(panel==='licencas'){T.textContent='Licenças';b.innerHTML='<div class="note">O Pesca Arcade usa estes componentes de terceiros. Os textos das licenças ficam no original, em inglês.</div>'
+      +LIC.map(l=>'<div class="row"><div class="inf"><b>'+l[0]+'</b><small>'+l[1]+'</small><div class="d">'+l[2]+'<br>Licença: '+l[3]+'</div></div></div>').join('')
+      +'<h3>MIT License</h3><div class="lic">'+LIC_MIT+'</div><h3>SIL Open Font License 1.1</h3><div class="lic">'+LIC_OFL+'</div>';}
   else if(panel==='legend'){T.textContent='Chefão capturado!';const f=FISH[legCard.id];
     b.innerHTML='<canvas id="legcv" width="640" height="440" style="width:100%;border-radius:18px;display:block"></canvas><div class="stat" style="margin-top:10px"><div><b>'+f.name+'</b>peixe lendário</div><div><b>+'+fmt(legCard.val)+'</b>moedas</div></div>'
       +'<button class="btn g big" data-act="sharelimg">Compartilhar a captura</button><div id="shareout"></div>';
@@ -1385,6 +1395,16 @@ function render(){
   if(storeOff())b.querySelectorAll('[data-act="pack"],[data-act="confirm"]').forEach(x=>{x.disabled=true;});
   b.scrollTop=st;
 }
+/* Tribunal 2026-12-23 (Lote N, jurídico-4): Ajustes > Licenças. Fontes (SIL Open Font License 1.1) e, no app Android, o Capacitor
+   e os plugins (MIT). Avisos de copyright e textos das licenças no original, como as licenças pedem. */
+const LIC=[['Fredoka','fonte','Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)','SIL Open Font License 1.1'],
+ ['Lilita One','fonte','Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names "Lilita One"','SIL Open Font License 1.1'],
+ ['Capacitor','@capacitor/core e @capacitor/android, no app Android','Copyright (c) 2017-present Drifty Co.','MIT'],
+ ['@capacitor/app','no app Android','Copyright 2020-present Ionic (https://ionic.io)','MIT'],
+ ['@capacitor-community/admob','no app Android','Copyright (c) 2021 Capacitor Community','MIT'],
+ ['cordova-plugin-purchase','no app Android','Copyright (c) 2014-, Jean-Christophe HOELT and contributors','MIT']];
+const LIC_MIT="Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.";
+const LIC_OFL="SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. The fonts and derivatives, however, cannot be released under any other type of license. The requirement for fonts to remain under this license does not apply to any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright Holder(s) under this license and clearly marked as such. This may include source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the copyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as distributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting, or substituting -- in part or in whole -- any of the components of the Original Version, by changing formats or by porting the Font Software to a new environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical writer or other person who contributed to the Font Software.\n\nPERMISSION &amp; CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license. These can be included either as stand-alone text files, human-readable headers or in the appropriate machine-readable metadata fields within text or binary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder. This restriction only applies to the primary font name as presented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall not be used to promote, endorse or advertise any Modified Version, except to acknowledge the contribution(s) of the Copyright Holder(s) and the Author(s) or with their explicit written permission.\n\n5) The Font Software, modified or unmodified, in part or in whole, must be distributed entirely under this license, and must not be distributed under any other license. The requirement for fonts to remain under this license does not apply to any document created using the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are not met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.";
 /* Lote 7: preço da loja (moeda e valor locais) quando a Google Play responder; senão, o texto padrão do jogo. */
 function price(id,d){return priceOf(id)??d;}
 const NOADS_DESC='Remove os anúncios entre partidas para sempre. Vídeos de recompensa viram grátis e na hora. Compra única, vale nesta conta Google.';
@@ -1439,10 +1459,11 @@ $('mbody').addEventListener('click',e=>{
   else if(a==='buyitem'){const it=ITEMS.find(x=>x.k===t.dataset.k),c=itemCost(it);if(S.coins>=c){S.coins-=c;S.stats.spent+=c;S.items[it.k]++;snd('buy');}}
   else if(a==='itemad'){if(!adOk())return;closePanel();showAd(()=>{if(!adOk())return;adTake();const it=ITEMS[Math.floor(Math.random()*ITEMS.length)];S.items[it.k]++;banner('<b>+1 '+it.n+'</b>Ative na Loja antes de pescar.',3200);snd('gold');});return;}
   else if(a==='ach'){panel='conquistas';}
+  else if(a==='lic'){openPanel('licencas');return;}
   else if(a==='shareimg'){shareCard('record');return;}
   else if(a==='sharedailyimg'){shareCard('daily');return;}
   else if(a==='sharelimg'){shareCard('legend');return;}
-  else if(a==='tg'){const k=t.dataset.k;if((k==='music'||k==='sfx')&&S.mute){S.mute=false;S.cfg.music=k==='music';S.cfg.sfx=k==='sfx';}else if(k==='lowfx'){S.cfg.lowfx=!lowfxOn();lowfxAuto=false;}else S.cfg[k]=!S.cfg[k];audioCfg();if(k==='music'&&S.cfg.music)AUDIO.start();if(k==='lowfx')resize();if(k==='vib'&&S.cfg.vib)buzz(40);snd('ui');}
+  else if(a==='tg'){const k=t.dataset.k;if((k==='music'||k==='sfx')&&S.mute){S.mute=false;S.cfg.music=k==='music';S.cfg.sfx=k==='sfx';}else if(k==='lowfx'){S.cfg.lowfx=!lowfxOn();lowfxAuto=false;if(!S.cfg.lowfx)perfSet(false);}else S.cfg[k]=!S.cfg[k];audioCfg();if(k==='music'&&S.cfg.music)AUDIO.start();if(k==='lowfx')resize();if(k==='vib'&&S.cfg.vib)buzz(40);snd('ui');}
   else if(a==='export'){save();let code='';try{code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));}catch(err){}$('cfgout').innerHTML='<textarea rows="5" readonly id="cfgtxt">'+code+'</textarea><button class="btn g big" data-act="copycode">Copiar código</button>';return;}
   else if(a==='copycode'){const v=$('cfgtxt').value;try{navigator.clipboard.writeText(v).then(()=>banner('<b>Código copiado!</b>Guarde em um lugar seguro.'),()=>{$('cfgtxt').select();});}catch(err){$('cfgtxt').select();}return;}
   else if(a==='import'){$('cfgout').innerHTML='<textarea rows="5" id="cfgtxt" placeholder="Cole o código aqui"></textarea><button class="btn p big" data-act="importok">Restaurar este progresso</button>';return;}
@@ -1479,8 +1500,10 @@ $('resnoads').addEventListener('click',()=>{clearInterval(resTimer);resTimer=0;c
 $('result').addEventListener('click',e=>{if(e.target===$('result'))closeResult();});
 $('resdbl').addEventListener('click',()=>{if(!resData||resData.doubled)return;const r=resData,v=r.total;$('resdbl').style.display='none';showAd(()=>{S.coins+=v;S.earned+=v;r.doubled=true;coinFly(12);if(resOn)resCount(v,v*2);});});
 $('resshare').addEventListener('click',()=>{if(resData)shareCard(resData.leg?'legend':resData.daily?'daily':'record');});
-$('revyes').addEventListener('click',()=>{if(!(G.rev>0))return;$('rev').style.display='none';showAd(()=>{G.rev=0;G.revived=true;G.hearts=1;G.stun=0;banner('<b>Pescaria salva!</b>Leve tudo até o barco.',1800);});});
-$('revno').addEventListener('click',()=>{if(!(G.rev>0))return;$('rev').style.display='none';G.rev=0;lineCut();});
+/* Tribunal 2026-12-23 (Lote N, jurídico-6): a escolha de salvar abre no meio da pesca, embaixo do dedo; os botões ignoram toques nos primeiros 500 ms */
+let revAt=-1e9;const revOk=()=>G.rev>0&&performance.now()-revAt>=500;
+$('revyes').addEventListener('click',()=>{if(!revOk())return;$('rev').style.display='none';showAd(()=>{G.rev=0;G.revived=true;G.hearts=1;G.stun=0;banner('<b>Pescaria salva!</b>Leve tudo até o barco.',1800);});});
+$('revno').addEventListener('click',()=>{if(!revOk())return;$('rev').style.display='none';G.rev=0;lineCut();});
 $('play').addEventListener('click',()=>{$('splash').style.display='none';musicStart();jingle([523,659,784]);if(S.casts>0&&(dailyReady()||chestReady()))openPanel('gift');});
 document.querySelectorAll('[data-ic]').forEach(el=>{el.insertAdjacentHTML('afterbegin',svg(el.dataset.ic));});
 setInterval(()=>{if(clockGuard()&&panel)render();updateHud();if(panel==='shop'||panel==='scenes'||panel==='gift')refresh();},1000);
@@ -1504,13 +1527,18 @@ window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;else if(
 const RMQ=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
 const reducedMotion=()=>!!(RMQ&&RMQ.matches);
 const shakeOn=()=>!reducedMotion()&&!(S.cfg&&S.cfg.shake===false);
-let lowfxAuto=false;// ENG-8: shader desligado pela guarda só nesta sessão
+/* ENG-8 + Tribunal 2026-12-23 (Lote N): o modo leve ligado pela guarda vale também nas próximas aberturas desta versão do app.
+   O veredito fica na chave própria "pesca-perf", fora do save (S.cfg.lowfx continua sendo só a escolha do jogador);
+   versão nova do app = nova chance para o shader. Desligar "Gráficos leves" em Ajustes apaga o veredito. */
+const PERF_KEY='pesca-perf';
+function perfSet(on){try{if(on)localStorage.setItem(PERF_KEY,JSON.stringify({v:APP_VERSION,lite:1,t:Date.now()}));else localStorage.removeItem(PERF_KEY);}catch(err){}}
+let lowfxAuto=(()=>{try{const j=JSON.parse(localStorage.getItem(PERF_KEY)||'null');return !!(j&&j.v===APP_VERSION&&j.lite===1);}catch(err){return false;}})();
 const lowfxOn=()=>!!(S.cfg&&S.cfg.lowfx)||lowfxAuto;
 function resize(){
   const vw=window.innerWidth,vh=window.innerHeight;
   // largura do jogo: nunca mais larga que 560 px e sempre com proporção jogável (retrato), mesmo em tablet ou paisagem
   const w=Math.max(200,Math.min(vw,560,vh*360/540));app.style.width=w+'px';
-  const r=app.getBoundingClientRect();DPR=Math.min(window.devicePixelRatio||1,lowfxOn()?1.25:2);cv.width=Math.round(r.width*DPR);cv.height=Math.round(r.height*DPR);SCALE=r.width/W;H=r.height/SCALE;WATER.setEnabled(!lowfxOn());WATER.resize(r.width,r.height);
+  const r=app.getBoundingClientRect();DPR=Math.min(window.devicePixelRatio||1,lowfxOn()?1.25:2);cv.width=Math.round(r.width*DPR);cv.height=Math.round(r.height*DPR);SCALE=r.width/W;H=r.height/SCALE;WATER.setEnabled(!lowfxOn());WATER.resize(r.width,r.height);holdGuard();
   app.style.setProperty('--s',Math.min(1.35,Math.max(.82,SCALE)).toFixed(3));
   // Lote 8 (AU P0→P1): entalhe do topo (--sat do style.css) em unidades do mundo, para o painel, a faixa e os textos do canvas
   if(!satProbe){satProbe=document.createElement('div');satProbe.style.cssText='position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--sat)';app.appendChild(satProbe);}
@@ -1528,19 +1556,25 @@ function awayGain(since,quiet){const now=Date.now();
 let hiddenAt=0,paused=false;
 function setPaused(p){paused=p;$('pause').style.display=p?'flex':'none';lastT=0;}
 function onHide(){if(hiddenAt)return;hiddenAt=Date.now();if(adOn)hiddenDuringAd=true;else if(G.phase!=='idle')setPaused(true);save();AUDIO.suspend();}
-function onShow(){if(!hiddenAt)return;const since=hiddenAt;hiddenAt=0;if(Date.now()-since>=INTER.newSessMs)interNewSession();lastT=0;awayGain(since,true);updateHud();AUDIO.resume();}
+function onShow(){if(!hiddenAt)return;const since=hiddenAt;hiddenAt=0;holdGuard();if(Date.now()-since>=INTER.newSessMs)interNewSession();lastT=0;awayGain(since,true);updateHud();AUDIO.resume();}
 document.addEventListener('visibilitychange',()=>{document.hidden?onHide():onShow();});
 window.addEventListener('pagehide',()=>{onHide();});window.addEventListener('pageshow',()=>{if(!document.hidden)onShow();});
 $('pause').addEventListener('click',()=>setPaused(false));
-let lastT=0,fpsAcc=0,fpsN=0,fxLevel=0;
-function fpsGuard(raw){if(!(raw>0&&raw<=.1&&WATER.ok&&!paused&&!adOn))return;fpsAcc+=raw;fpsN++;if(fpsN>=180){const avg=fpsAcc/fpsN;fpsAcc=0;fpsN=0;if(avg>1/45){fxLevel++;if(fxLevel===1)WATER.setQuality(.36);else{lowfxAuto=true;resize();banner('<b>Gráficos leves ativados</b>Para o jogo rodar liso neste aparelho. Dá para mudar em Ajustes.',4200);}}}}
+let lastT=0,fpsAcc=0,fpsN=0,fxLevel=0,slowN=0,guardHold=0;
+/* Guarda de desempenho (Tribunal 2026-12-23, Lote N):
+   (1) 5 quadros seguidos acima de 100 ms ligam o modo leve na hora: aparelho a menos de 10 fps (antes esses quadros eram descartados e ele nunca caía);
+   (2) média abaixo de ~45 fps em 180 quadros: primeiro reduz a resolução da água; na 2ª vez liga o modo leve.
+   Só conta com a aba visível, sem anúncio e sem pausa, e fora da folga de 1,5 s depois de abrir, voltar ao app, fim de anúncio e troca de mar
+   (quadros que montam caches). Um quadro longo isolado (GC, aba voltando) zera a sequência e não derruba. */
+function holdGuard(){guardHold=performance.now()+1500;slowN=0;}
+function guardLite(){lowfxAuto=true;slowN=0;fpsAcc=0;fpsN=0;perfSet(true);resize();banner('<b>Gráficos leves ativados</b>Para o jogo rodar liso neste aparelho. Dá para mudar em Ajustes.',4200);}
+function fpsGuard(raw){if(!(raw>0&&WATER.ok&&!paused&&!adOn&&!document.hidden)||performance.now()<guardHold){slowN=0;return;}
+  if(raw>.1){if(++slowN>=5)guardLite();return;}slowN=0;
+  fpsAcc+=raw;fpsN++;if(fpsN>=180){const avg=fpsAcc/fpsN;fpsAcc=0;fpsN=0;if(avg>1/45){fxLevel++;if(fxLevel===1)WATER.setQuality(.36);else guardLite();}}}
 function frame(ts){
   if(window.__simMode){requestAnimationFrame(frame);return;}
   const raw=lastT?(ts-lastT)/1000:0,dt=Math.max(0,Math.min(.05,raw));lastT=ts;
-  // guarda de desempenho: se a média cair abaixo de ~45 fps, primeiro reduz a resolução da água e depois desliga o shader.
-  // ENG-8: só mede quadros contínuos (um quadro >100 ms é aba voltando, anúncio, GC longo) e o desligamento vale só para
-  // esta sessão (lowfxAuto em memória): não grava S.cfg.lowfx, que continua sendo só a escolha do jogador.
-  fpsGuard(raw);
+  fpsGuard(raw); // guarda de desempenho (ver fpsGuard)
   try{if(!adOn&&!paused){if(G.rev>0){G.rev-=dt;$('revbar').style.width=Math.max(0,G.rev/5*100)+'%';if(G.rev<=0){G.rev=0;$('rev').style.display='none';lineCut();}}update(dt);}draw();}catch(err){console.error(err);}
   requestAnimationFrame(frame);
 }
@@ -1562,4 +1596,4 @@ resize();updateHud();save();requestAnimationFrame(frame);initPlatform();
 
 /* ================= GANCHO DE TESTE (prints, robô de economia) ================= */
 window.__pesca={get S(){return S;},set S(v){S=v;},G,P,update,draw,startCast,goUp,finish,genEnts,openPanel,closePanel,render,closeResult,buildCard,drawCard,drawFish,set fishRes(v){RES=v;for(const k in SPR)delete SPR[k];},get resOn(){return resOn;},updateHud,save,SCENES,UPS,FISH,cost,cap,depthMax,timeMax,vDown,vUp,rate,pearlGain,ECO,ACH,EVENTS,evt,ITEMS,checkAch,startDuel,shock,duelTap,chestAmt,adLeft,clockGuard,AD,get fading(){return fading;},refresh,dailyAmt,doPrestige,fmt,ensureMissions,
-  get panel(){return panel;},fpsGuard,get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},resize,showResult,INTER,INTER_AD,interWhy,maybeInter,interLog,interNewSession,get sessInter(){return sessInter;}};
+  get panel(){return panel;},fpsGuard,get guardReady(){return performance.now()>=guardHold;},get lowfxAuto(){return lowfxAuto;},get waterOk(){return WATER.ok;},get waterCtx(){return WATER.hasContext;},canBite,downCap,robbable,get adOn(){return adOn;},W,PPM,get H(){return H;},LIVE,IAP,initPlatform,packInfo,get paused(){return paused;},passNeed,PASS_XP,checkPass,ensurePass,ensureWeek,WEEK_GOAL,piggyOk,piggyCap,passDaysLeft,mText,toast,shakeOn,dailyScene,get satU(){return satU;},get TOPU(){return TOPU;},resize,showResult,INTER,INTER_AD,interWhy,maybeInter,interLog,interNewSession,get sessInter(){return sessInter;}};

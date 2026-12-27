@@ -3,5 +3,6 @@
   "appName": "Pesca Arcade",
   "webDir": "dist",
   "backgroundColor": "#041520",
+  "server": { "androidScheme": "https", "hostname": "localhost" },
   "android": { "allowMixedContent": false }
 }

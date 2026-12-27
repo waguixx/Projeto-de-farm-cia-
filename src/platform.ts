@@ -107,14 +107,20 @@ function flushApproved(): void {
 /* ---------- Consentimento (UMP) ----------
  * Antes de iniciar o AdMob: pergunta ao Google se este usuário precisa de consentimento (LGPD/GDPR) e,
  * se precisar, mostra o formulário configurado no painel do AdMob (Privacidade e mensagens). */
+let privOpts = ''; // privacyOptionsRequirementStatus do UMP (plugin >= 7.0.3): 'REQUIRED' = o jogo precisa oferecer "Revisar anúncios"
 async function adConsent(): Promise<void> {
   const a = admob();
   if (!a || typeof a.requestConsentInfo !== 'function') return;
   try {
     const info = await a.requestConsentInfo();
+    privOpts = (info && typeof info.privacyOptionsRequirementStatus === 'string') ? info.privacyOptionsRequirementStatus : '';
     if (info && info.isConsentFormAvailable && info.status === 'REQUIRED' && typeof a.showConsentForm === 'function') await a.showConsentForm();
   } catch { /* sem resposta do Google: o SDK do AdMob segue as regras padrão de anúncios não personalizados */ }
 }
+
+/** Tribunal 2026-12-23 (Lote N): "Revisar anúncios" só aparece quando o UMP exige opções de privacidade para esta pessoa
+ * (privacyOptionsRequirementStatus = REQUIRED, devolvido pelo requestConsentInfo do início). No Brasil, sem mensagem do UMP, não aparece. */
+export const adPrivacyRequired = (): boolean => adsLive() && privOpts === 'REQUIRED';
 
 /** Ajustes > Privacidade > "Revisar anúncios": reabre as opções de privacidade do UMP (só no nativo com anúncios ligados).
  * Resolve false se o plugin não oferecer o formulário (aí o jogo avisa a pessoa). */
@@ -162,7 +168,8 @@ export async function initPlatform(): Promise<void> {
 }
 
 let loaded = false;
-async function preload() { try { await admob().prepareRewardVideoAd({ adId: ADMOB.rewardedId, isTesting: ADMOB.testing }); loaded = true; } catch { loaded = false; } }
+// npa: anúncio não personalizado para todo mundo (público 13+; ECA Digital, Tribunal 2026-12-23)
+async function preload() { try { await admob().prepareRewardVideoAd({ adId: ADMOB.rewardedId, isTesting: ADMOB.testing, npa: true }); loaded = true; } catch { loaded = false; } }
 
 /** Mostra um vídeo recompensado de verdade. Resolve true só se a pessoa assistiu até ganhar a recompensa. */
 export async function showRewarded(): Promise<boolean> {
@@ -184,7 +191,7 @@ let interLoaded = false, interLoading = false;
 async function preloadInter() {
   if (interLoaded || interLoading) return;
   interLoading = true;
-  try { await admob().prepareInterstitial({ adId: ADMOB.interstitialId, isTesting: ADMOB.testing }); interLoaded = true; } catch { interLoaded = false; }
+  try { await admob().prepareInterstitial({ adId: ADMOB.interstitialId, isTesting: ADMOB.testing, npa: true }); interLoaded = true; } catch { interLoaded = false; }
   interLoading = false;
 }
 

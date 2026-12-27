@@ -22,7 +22,7 @@ Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`p
 | `npm run sim` | robô jogador que mede o ritmo da economia (`-- --inter=7,5` liga o anúncio entre partidas e mede anúncios/h, % do tempo e adiamento) |
 | `npm run perf` | gradientes e KB alocados por quadro no Abismo com 6 barcos (reprova acima de 30 gradientes ou 40 KB); ms de script com CPU 1x e 4x só como relatório |
 | `npm run icons` | gera de novo os ícones do PWA, a `public/og-image.jpg` (prévia do link) e as imagens da loja em `docs/loja/` (rode `npm run build` antes e depois) |
-| `npm run release:check` | trava de release: falha se `LIVE`, `ADMOB.testing`, IDs de teste do AdMob (premiado e intersticial), `PRIVACY_URL` ou `appId` ainda forem de teste (`--allow-test` só avisa) |
+| `npm run release:check` | trava de release: falha se `LIVE`, `ADMOB.testing`, IDs de teste do AdMob (premiado e intersticial), `PRIVACY_URL` ou `appId` ainda forem de teste (`--allow-test` só avisa); sem o `server` fixo (`https://localhost`) em `capacitor.config.json` falha sempre, porque o save do APK depende dele |
 
 Os scripts de teste usam Playwright (`npm i -D playwright && npx playwright install chromium`, se ainda não tiver).
 

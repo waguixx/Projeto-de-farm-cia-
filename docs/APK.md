@@ -129,7 +129,8 @@ fechar o app no meio da compra e abrir de novo (o item chega uma vez); "Restaura
   os marcadores (`[EMAIL DO WAGNER]`, `[NOME DO RESPONSÁVEL]`, `[DATA DE PUBLICAÇÃO]`, público-alvo), publique a página
   e coloque o endereço na ficha da loja e em `PRIVACY_URL` (em `src/game.js`). Com ele preenchido, Ajustes > Privacidade
   mostra "Política de privacidade"; "Revisar anúncios" (formulário do UMP) aparece sozinho quando os anúncios reais
-  estão ligados; "Apagar meu progresso" (duas confirmações) já aparece sempre.
+  estão ligados e o UMP pede opções de privacidade (`privacyOptionsRequirementStatus` = `REQUIRED`); os anúncios saem sempre
+  não personalizados (`npa: true`); "Apagar meu progresso" (duas confirmações) já aparece sempre.
 - **Classificação indicativa** e **Segurança dos dados**: respostas prontas em `docs/loja.md` (seção 3) e
   `docs/data-safety.md` (o AdMob coleta ID de publicidade, IP/local aproximado e interações com anúncios).
 - **Público-alvo**: se marcar crianças, as regras de anúncios ficam bem mais rígidas. O mais simples é 13+.

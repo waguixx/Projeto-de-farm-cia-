@@ -3,6 +3,8 @@
 //   - gradientes criados por quadro (gancho no protótipo do canvas)  -> limite GRAD_MAX
 //   - KB alocados no heap de JS por quadro (amostragem do V8 via CDP, contando também o que o GC já recolheu) -> limite KB_MAX
 // Os ms de script por quadro (CPU 1x e 4x mais lenta) e o heap são só relatório: oscilam de máquina para máquina.
+// "guarda": se a guarda de desempenho (Lote N) ligou o modo leve durante a medição do laço real; com CPU 4x sem GPU o headless
+// fica perto de 10 fps, e 5 quadros seguidos acima de 100 ms ligam o leve, como num aparelho que não aguenta o shader.
 // Uso: npm run build && npm run perf
 import { serve, open } from './lib.mjs';
 
@@ -61,7 +63,7 @@ for (const [lowfx, rate] of [[false, 1], [false, 4], [true, 4]]) {
   const a = await met(), fa = await page.evaluate(() => __fr);
   await page.waitForTimeout(6000);
   const b = await met(), n = await page.evaluate(() => __fr) - fa;
-  const r = { medida: 'laço real (relatório)', agua: lowfx ? 'leve (2D)' : 'shader', cpu: rate + 'x', modo: 'pescando', quadros: n, fps: +(n / (b.Timestamp - a.Timestamp)).toFixed(1), scriptMsQuadro: +((b.ScriptDuration - a.ScriptDuration) * 1000 / Math.max(1, n)).toFixed(2), heapMB: +(b.JSHeapUsedSize / 1048576).toFixed(1), erros: errors.length };
+  const r = { medida: 'laço real (relatório)', agua: lowfx ? 'leve (2D)' : 'shader', cpu: rate + 'x', modo: 'pescando', quadros: n, fps: +(n / (b.Timestamp - a.Timestamp)).toFixed(1), scriptMsQuadro: +((b.ScriptDuration - a.ScriptDuration) * 1000 / Math.max(1, n)).toFixed(2), heapMB: +(b.JSHeapUsedSize / 1048576).toFixed(1), guarda: await page.evaluate(() => __pesca.lowfxAuto ? 'ligou o leve' : 'não disparou'), erros: errors.length };
   linha(r, errors.length ? ['erros de console: ' + errors.join(' | ')] : []);
   await browser.close();
 }
