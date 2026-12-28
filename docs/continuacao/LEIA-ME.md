@@ -13,7 +13,8 @@ As linhas citadas na sentença são do commit f4abb6e; os Lotes A e N deslocaram
 | B | versão de emergência aprovada pelo Wagner após duas rodadas. Veja [resultados e pendências](lote-b.md). |
 | C | r2 arquivado após 2 rodadas. A câmera continua a do B. |
 | D | Projeto e medidor internos sincronizados. AAB e atualização com save pendentes de SDK, assinatura e aparelho. |
-| P, M, 3D-T, 3D-A | continuação autorizada pelo Wagner |
+| P | [Bento](bento.png) venceu 5/6 no cego, kit pronto 0/6. No Abismo a barba perde contraste. Gzip +1.150 bytes. |
+| M, 3D-T, 3D-A | continuação autorizada pelo Wagner |
 
 O `main` recebeu o PR #1 (até o Lote T). A e N estão só no branch `ccr-b80a8ec4-sl5hg1`.
 
