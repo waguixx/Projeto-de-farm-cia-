@@ -1,7 +1,8 @@
 # Desce Anzol
 
-Jogo arcade de pesca para celular, em português do Brasil. Canvas 2D com água em shader WebGL,
-áudio gerado por código, instalável como PWA e preparado para virar APK.
+Jogo de pesca para celular em português do Brasil. Abre em 2D e ativa a cena 3D ao tocar em **Jogar**. O leme abre **Ajustes**, onde é possível desligar o **Modo 3D**. O desenho 3D exige WebGL 2. Se a placa perder o contexto, o lance continua em 2D. Uma nova tentativa pode ser feita em Ajustes.
+
+O jogo funciona como PWA e tem projeto Android em [android/](android/). Veja [o guia de teste](docs/APK.md) e [o funcionamento da cena](docs/prototipos/3d-real/LEIA-ME.md).
 
 O jogo original (um único `index.html`) está preservado em `legacy/index.html`.
 Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`pesca-arcade-v1`).
@@ -17,7 +18,7 @@ Os saves antigos continuam funcionando: a chave do `localStorage` é a mesma (`p
 |---|---|
 | `npm run dev` | servidor de desenvolvimento |
 | `npm run build` | confere os tipos e gera `dist/` |
-| `npm test` | testes de save, relógio, telas, PWA offline e `file://` |
+| `npm test` | testes de save, relógio, telas, PWA offline, `file://`, projeção e recuperação do 3D |
 | `npm run shots` | prints em 390x780 de cada mar, menu e situação + erros de console + desempenho |
 | `npm run sim` | robô jogador que mede o ritmo da economia (`-- --inter=7,5` liga o anúncio entre partidas e mede anúncios/h, % do tempo e adiamento) |
 | `npm run perf` | gradientes e KB alocados por quadro no Abismo com 6 barcos (reprova acima de 30 gradientes ou 40 KB); ms de script com CPU 1x e 4x só como relatório |

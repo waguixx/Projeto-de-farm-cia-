@@ -91,7 +91,7 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   S.stats = {}; for (const k of Object.keys(def.stats || {})) S.stats[k] = num(stt[k]);
   const cf = isObj(j.cfg) ? j.cfg : {};
   // shake (Lote 8): chave "Tremer a tela"; padrão ligado (o jogo também desliga com "reduzir movimento" do aparelho)
-  S.cfg = { music: bool(cf.music, true), sfx: bool(cf.sfx, true), vib: bool(cf.vib, true), lowfx: bool(cf.lowfx, false), shake: bool(cf.shake, true) };
+  S.cfg = { music: bool(cf.music, true), sfx: bool(cf.sfx, true), vib: bool(cf.vib, true), r3d: cf.r3d === 'off' ? 'off' : 'auto', lowfx: bool(cf.lowfx, false), shake: bool(cf.shake, true) };
   // Lote 6 (GD-I2): a meta da semana conta missões concluídas (12), não peixes (800). Save de antes: converte a proporção, sem fechar a meta sozinho.
   S.week = null;
   if (isObj(j.week) && typeof j.week.k === 'string') {

@@ -3,7 +3,7 @@
 // Renderiza em resolução reduzida, porque água é desfocada mesmo: custo baixo em celular médio.
 // Se o WebGL não existir ou cair, o jogo volta sozinho para o fundo 2D original.
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
-const FS = `precision mediump float;
+export const WATER_FS = `precision mediump float;
 varying vec2 v;
 uniform vec2 uSize;      // tamanho da tela em unidades do jogo (360 x H)
 uniform float uCam,uT,uGlow,uRay;
@@ -85,7 +85,7 @@ export class Water {
       if (!gl) return;
       const sh = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader'); return s; };
       const pr = gl.createProgram()!;
-      gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, WATER_FS)); gl.linkProgram(pr);
       if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
       gl.useProgram(pr);
       const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);

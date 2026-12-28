@@ -15,7 +15,8 @@ As linhas citadas na sentença são do commit f4abb6e; os Lotes A e N deslocaram
 | D | Projeto e medidor internos sincronizados. AAB e atualização com save pendentes de SDK, assinatura e aparelho. |
 | P | [Bento](bento.png) venceu 5/6 no cego, kit pronto 0/6. No Abismo a barba perde contraste. Gzip +1.150 bytes. |
 | M | 5/6 no cego. Kit pronto 1/6 na escolha de pintura. Gzip +272 bytes. Rodada 2 restaura o cinza dos botões inativos. |
-| 3D-T, 3D-A | continuação autorizada pelo Wagner |
+| 3D-T | Integrado. Gzip de 118.692 para 273.779 bytes (+151,5 KiB). No Chromium, 11 pares intercalados sem outros testes em paralelo, mediana da abertura +5,8 ms e heap 2D após coleta +5.236 bytes. A primeira medição com teste de desempenho simultâneo variou +52,8 ms. |
+| 3D-A | Em desenvolvimento. |
 
 O `main` recebeu o PR #1 (até o Lote T). A e N estão só no branch `ccr-b80a8ec4-sl5hg1`.
 
