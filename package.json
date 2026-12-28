@@ -14,17 +14,26 @@
     "aviso": "node tools/aviso.mjs",
     "icons": "node tools/icons.mjs",
     "release:check": "node tools/release-check.mjs",
-    "android:init": "npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor-community/admob cordova-plugin-purchase && npx cap add android",
+    "android:init": "npm ci && npx cap sync android",
     "android:sync": "npm run release:check && npm run build && npx cap sync android",
-    "android:sync:teste": "node tools/release-check.mjs --allow-test && npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:sync:teste": "node tools/release-check.mjs --allow-test && npm run build && npx cap sync android && npm run build:teste-fps && node -e \"require('node:fs').copyFileSync('dist-teste-fps/index.html','android/app/src/main/assets/public/index.html')\"",
+    "android:open": "npx cap open android",
+    "build:teste-fps": "tsc --noEmit && vite build --mode teste-fps --outDir dist-teste-fps"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.1",
     "@fontsource/fredoka": "^5.3.0",
     "@fontsource/lilita-one": "^5.3.0",
     "playwright": "1.63.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "9.1.2",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "cordova-plugin-purchase": "13.20.1"
   }
 }

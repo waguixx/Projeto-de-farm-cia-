@@ -7,17 +7,17 @@ anúncios e compras está em `src/platform.ts`, desligado por padrão (modo test
 > dos plugins, mas **não foram testados em aparelho**, porque isso exige as suas contas.
 > Trate o primeiro teste no celular como parte da integração.
 
-## 1. Gerar o projeto Android
+## 1. Sincronizar o projeto Android
 
-Precisa de Node 20+, Android Studio e JDK 17 no seu computador.
+O projeto `android/` usa Capacitor 9, Node 24+, JDK 21 e Android SDK 37. As versões estão fixadas no package.json e no lockfile.
 
 ```bash
-cd Projeto-de-farm-cia-   # a pasta do repositório
-npm install
-npm run android:init     # instala o Capacitor, os plugins (AdMob, compras, @capacitor/app) e cria a pasta android/
-npm run android:sync     # trava de release + build do jogo + copia para o projeto Android
-npm run android:open     # abre no Android Studio
+npm ci
+npm run android:sync:teste
+npm run android:open
 ```
+
+O build interno usa o ID de teste no manifesto. Inclui **Medir 60 s** e **Copiar código**. O código traz FPS, p95 em ms, guarda, GPU, modo e a profundidade dos primeiros dez lances da sessão. Os dados ficam no aparelho. A medição para se o jogo sair de primeiro plano. O `dist/` de publicação continua sem medidor.
 
 `npm run android:sync` começa pelo `npm run release:check` e **para** se algo ainda estiver em modo teste
 (veja a seção 6). Para um build interno de teste no seu celular, use `npm run android:sync:teste`
@@ -155,7 +155,7 @@ aberto, fecha o app. Na PWA não muda nada.
 | `PRIVACY_URL` vazio | `src/game.js` (endereço da política publicada) |
 | `appId` ausente ou provisório | `capacitor.config.json` |
 
-Fora da trava, mas também obrigatórios: App ID do AdMob no `AndroidManifest.xml` (seção 2), produtos
+O identificador do AdMob no manifesto e o targetSdk também são verificados. Ainda faltam produtos
 criados na Play Console com os IDs da tabela `SKUS` (seção 3), mensagem de consentimento no AdMob e
 público-alvo/`maxAdContentRating` confirmados. Para builds internos: `npm run android:sync:teste`
 (ou `node tools/release-check.mjs --allow-test`), que só avisa.

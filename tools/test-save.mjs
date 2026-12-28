@@ -742,6 +742,14 @@ await run('Ajustes > Licenças', v1, async p => {
   const antigo = rc('--root', d);
   check('release:check: recusa o identificador provisório', antigo.status === 1 && /appId/.test(antigo.stdout));
   writeFileSync(d + '/capacitor.config.json', JSON.stringify({ appId: 'br.exemplo.pesca', server: { androidScheme: 'https', hostname: 'localhost' } }));
+  mkdirSync(d + '/android/app/src/main', { recursive: true });
+  writeFileSync(d + '/android/app/build.gradle', readFileSync('android/app/build.gradle','utf8').replace(config.appId,'br.exemplo.pesca').replace(config.appId,'br.exemplo.pesca'));
+  writeFileSync(d + '/android/variables.gradle', readFileSync('android/variables.gradle'));
+  const manifest = readFileSync('android/app/src/main/AndroidManifest.xml','utf8');
+  const file = d + '/android/app/src/main/AndroidManifest.xml';
+  writeFileSync(file, manifest);
+  check('o ID de teste no manifesto bloqueia a loja', rc('--root', d).status === 1);
+  writeFileSync(file, manifest.replace('3940256099942544','1111111111111111'));
   const r3 = rc('--root', d);
   check('release:check: passa com tudo configurado', r3.status === 0, r3.stdout);
   // Lote N: sem o "server" fixo o save do APK pode mudar de origem; reprova até o build interno de teste

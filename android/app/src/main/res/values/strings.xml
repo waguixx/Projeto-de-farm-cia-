@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Desce Anzol</string>
+    <string name="title_activity_main">Desce Anzol</string>
+    <string name="package_name">com.lambarijogos.pesca</string>
+    <string name="custom_url_scheme">com.lambarijogos.pesca</string>
+</resources>

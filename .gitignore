@@ -6,3 +6,5 @@ shots/tmp
 *.keystore
 keystore.properties
 android/app/release/
+
+dist-teste-fps/

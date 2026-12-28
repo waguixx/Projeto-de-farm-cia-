@@ -36,6 +36,19 @@ if (!capCfg.appId || capCfg.appId === PROVISORIO) erros.push('appId de capacitor
 const sv = capCfg.server || {};
 const fixos = sv.androidScheme === 'https' && sv.hostname === 'localhost' ? [] : ['capacitor.config.json sem "server": { "androidScheme": "https", "hostname": "localhost" } (o save do APK mora em https://localhost e não pode mudar de origem)'];
 
+const manifest = read('android/app/src/main/AndroidManifest.xml');
+const gradle = read('android/app/build.gradle');
+const sdk = read('android/variables.gradle');
+const adId = manifest.match(/<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s+android:value="([^"]+)"/)?.[1];
+if (!adId || !/^ca-app-pub-\d+~\d+$/.test(adId)) fixos.push('AndroidManifest.xml sem identificador do app de anúncios');
+else if (adId.startsWith(TESTE_GOOGLE)) erros.push('AndroidManifest.xml ainda usa o identificador de teste do AdMob');
+if (!capCfg.appId || gradle.match(/\bapplicationId\s+["']([^"']+)/)?.[1] !== capCfg.appId)
+  fixos.push('Identificador Android diferente do Capacitor');
+if (!/targetSdk\s*=\s*rootProject.ext.targetSdkVersion/.test(gradle) ||
+    !(Number(sdk.match(/targetSdkVersion\s*=\s*(\d+)/)?.[1]) >= 37))
+  fixos.push('Confira o targetSdk do projeto Android (37)');
+if (!allowTest && read('dist/index.html').includes('Medir 60 s')) erros.push('O medidor pertence apenas ao build interno');
+
 if (!erros.length && !fixos.length) { console.log('release:check ok: nada em modo teste.'); process.exit(0); }
 if (fixos.length) console.log('release:check FALHOU (vale também para o build interno de teste):\n- ' + fixos.join('\n- '));
 if (erros.length) console.log((allowTest ? 'release:check (build interno de teste, --allow-test): pendências ignoradas' : 'release:check FALHOU: o app ainda não pode ir para a loja') + '\n- ' + erros.join('\n- '));

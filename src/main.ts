@@ -1,6 +1,9 @@
 import './fonts.css';
 import './style.css';
 import './game.js';
+import { startTesteFps } from './teste-fps';
+
+if (__TESTE_FPS__) startTesteFps((window as any).__pesca);
 
 // PWA: registra o service worker (só quando servido por http/https e fora do app nativo)
 const w = window as any;

@@ -4,5 +4,6 @@
   "webDir": "dist",
   "backgroundColor": "#041520",
   "server": { "androidScheme": "https", "hostname": "localhost" },
+  "plugins": { "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover" } },
   "android": { "allowMixedContent": false }
 }
