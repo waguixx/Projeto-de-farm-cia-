@@ -1308,9 +1308,9 @@ function draw(){
     if(!R){for(let i=0;i<S.up.boat;i++)drawAux(c,AUXX[i],sy-3,t,AUXC[i]);
     drawBoat(c,BOATX,sy,t,sk,cast,rodc,tier);
     c.save();c.beginPath();c.rect(0,sy+3,W,90);c.clip();c.globalAlpha=.2;c.translate(0,sy);c.scale(1,-.55);c.translate(0,-sy);drawBoat(c,BOATX,sy,t,sk,cast,rodc,tier,true);for(let i=0;i<S.up.boat;i++)drawAux(c,AUXX[i],sy-3,t,AUXC[i]);c.restore();}
-    c.fillStyle=sceneC(sc).front;c.beginPath();c.moveTo(0,sy+26);for(let x=0;x<=W;x+=10)c.lineTo(x,sy+5+Math.sin(t*2.2+x*.06+1)*2.5);c.lineTo(W,sy+26);c.closePath();c.globalAlpha=.8;c.fill();c.globalAlpha=1;
+    if(!R){c.fillStyle=sceneC(sc).front;c.beginPath();c.moveTo(0,sy+26);for(let x=0;x<=W;x+=10)c.lineTo(x,sy+5+Math.sin(t*2.2+x*.06+1)*2.5);c.lineTo(W,sy+26);c.closePath();c.globalAlpha=.8;c.fill();c.globalAlpha=1;
     c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=2;c.beginPath();for(let x=0;x<=W;x+=10){const y=sy+5+Math.sin(t*2.2+x*.06+1)*2.5;x?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();
-    c.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<8;i++){const x=(i*53+t*12)%W;c.fillRect(x,sy+8+Math.sin(t+i)*1.5,10+hash(i)*14,1.5);}
+    c.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<8;i++){const x=(i*53+t*12)%W;c.fillRect(x,sy+8+Math.sin(t+i)*1.5,10+hash(i)*14,1.5);}}
   }
   const tipY=sy-(cast?76:80)+bob(BOATX,t),hy=cast?G.hy-cam:sy+34+Math.sin(t*2)*3;
   const lt=S.up.line>=7?2:S.up.line>=3?1:0,ht=S.up.hook>=6?2:S.up.hook>=3?1:0;

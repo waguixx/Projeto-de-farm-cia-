@@ -78,6 +78,10 @@ index.html             página do jogo (HUD, menus, telas)
 src/game.js            jogo: dados, regras, desenho, menus
 src/save.ts            save validado, cópia de segurança, relógio
 src/water.ts           água em shader WebGL
+src/r3d.ts             cena e câmera 3D
+src/r3d-models.ts      geometria dos animais, barco, pescador e cenário
+src/r3d-shaders.ts     iluminação, atmosfera e movimento
+src/teste-fps.ts       medição somente no build interno
 src/audio.ts           música por mar e efeitos (Web Audio)
 src/share.ts           imagem de recorde e compartilhamento
 src/platform.ts        AdMob (com UMP), Play Billing e botão Voltar (modo teste por padrão)
@@ -92,7 +96,7 @@ Os módulos novos são TypeScript em modo estrito.
 
 ## Ritmo da economia
 
-Os dados do Lote B estão no [relatório de testes](docs/continuacao/lote-b.md). A versão de emergência em avaliação
+Os dados do Lote B estão no [relatório de testes](docs/continuacao/lote-b.md). A versão de emergência aprovada pelo Wagner
 protege os primeiros 60% da descida e os peixes pequenos só mordem depois do chefão anunciado no sonar.
 
 ### Histórico anterior ao Lote B

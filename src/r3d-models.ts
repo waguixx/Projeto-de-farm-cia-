@@ -1,6 +1,6 @@
-/* Protótipo 3D: modelos low-poly escritos à mão em código (nada gerado, nada baixado).
+/* Modelos 3D procedurais do Desce Anzol.
    Convenção: unidades do mundo do jogo, y para cima (o renderizador inverte o y do jogo), cabeça do peixe em +x, lado
-   da câmera em +z. Triângulos sem índice (cada face com as suas cores, para o visual facetado).
+   da câmera em +z. Triângulos sem índice, com cores por face e normais suavizadas nas curvas.
    Atributo aSwim por vértice: x = posição ao longo do corpo (0 focinho, 1 ponta da cauda), y = peso de flexão (nadadeira
    peitoral, tentáculo, folha), z = tipo (0 iluminado, 1 sem luz, 2 faísca, 3 cor da instância, 4 bandeira, 5 vara),
    w = livre (comprimento do corpo nos peixes, fase nos tentáculos e faíscas). */
@@ -21,8 +21,7 @@ export class GB {
   ty = 0; w = 0;
   v(q: V3, col: RGB, flex = 0) { this.p.push(q[0], q[1], q[2]); this.c.push(col[0], col[1], col[2]); this.a.push(0, flex, this.ty, this.w); }
   tri(a: V3, b: V3, c: V3, ca: RGB, cb: RGB = ca, cc: RGB = ca, fa = 0, fb = fa, fc = fa) { this.v(a, ca, fa); this.v(b, cb, fb); this.v(c, cc, fc); }
-  /** nadadeiras, velas e folhas: os materiais desenham os dois lados (DoubleSide) e a normal sai das derivadas da tela,
-      então uma face só basta (antes eram duas, uma para cada lado) */
+  /** nadadeiras, velas e folhas: os materiais desenham os dois lados (DoubleSide). */
   tri2(a: V3, b: V3, c: V3, ca: RGB, cb: RGB = ca, cc: RGB = ca, fa = 0, fb = fa, fc = fa) { this.tri(a, b, c, ca, cb, cc, fa, fb, fc); }
   quad(a: V3, b: V3, c: V3, d: V3, col: RGB, col2: RGB = col) { this.tri(a, b, c, col, col, col2); this.tri(a, c, d, col, col2, col2); }
   /** caixa alinhada aos eixos (x0..x1, y0..y1, z0..z1), cores por face: [frente(+z), topo, lados, fundo] */
@@ -71,6 +70,26 @@ export class GB {
     g.setAttribute('position', new Float32BufferAttribute(this.p, 3));
     g.setAttribute('color', new Float32BufferAttribute(this.c, 3));
     g.setAttribute('aSwim', new Float32BufferAttribute(this.a, 4));
+    // Normais comuns aos vértices coincidentes. O casco e a cabine mantêm
+    // arestas vivas, enquanto as curvas recebem luz contínua, sem degraus.
+    g.computeVertexNormals();
+    const normals=g.getAttribute('normal'), byPoint=new Map<string,number[]>();
+    for(let i=0;i<normals.count;i++){
+      const j=i*3;
+      const key=Math.round(this.p[j]*1000)+','+Math.round(this.p[j+1]*1000)+','+Math.round(this.p[j+2]*1000);
+      const group=byPoint.get(key);
+      if(group)group.push(i);else byPoint.set(key,[i]);
+    }
+    const raw=normals.array.slice();
+    for(const group of byPoint.values())for(const i of group){
+      let x=0,y=0,z=0;
+      for(const j of group){
+        const a=raw[3*j],b=raw[3*j+1],c=raw[3*j+2];
+        if(raw[3*i]*a+raw[3*i+1]*b+raw[3*i+2]*c>.32){x+=a;y+=b;z+=c;}
+      }
+      const l=Math.hypot(x,y,z)||1;
+      normals.setXYZ(i,x/l,y/l,z/l);
+    }
     return g;
   }
 }
@@ -242,14 +261,15 @@ function genericShape(def: FishDef): Shape {
 /** Enguia elétrica: tubo de 6 lados ondulando, crista, olho bravo e 3 faíscas que giram e piscam. */
 export function buildEel(): BufferGeometry {
   const b = new GB(); b.w = 0;
-  const n = 13, pts: V3[] = [], rad = [1.6, 4.6, 6.4, 6.8, 6.6, 6.3, 5.9, 5.3, 4.6, 3.8, 2.8, 1.8, .7];
+  // Corpo de 52,8 × 5,28 unidades. A crista e os arcos elétricos ficam fora deste volume.
+  const n = 13, pts: V3[] = [], rad = [1.2,2.55,2.64,2.6,2.52,2.44,2.31,2.15,1.98,1.72,1.45,1,.3];
   for (let i = 0; i < n; i++) pts.push([27 - i * 4.4, 0, 0]);
   const top = hex('#2f5f1b'), side = vivid(hex('#7cb342'), 1.1), belly = hex('#d4e9b4');
   b.tube(pts, rad, 6, (i, j) => (j === 1 || j === 2 ? side : j === 0 || j === 3 ? shade(side, -.2) : j === 4 || j === 5 ? (j === 5 ? belly : shade(belly, -.08)) : side));
   // corrige a orientação: o tubo usa u = perpendicular no plano xy; gomos 1-2 ficam em cima
   for (let i = 2; i < 12; i++) { const x0 = pts[i][0], x1 = pts[i + 1][0], y0 = rad[i] * .95, y1 = rad[i + 1] * .95; b.tri2([x0, y0, 0], [x1, y1, 0], [x1 + 1, y1 + 3.2, 0], shade(top, .15), shade(top, .15), shade(side, .2)); }
   b.ty = 1;
-  for (const d of [1, -1]) { const x = 21, y = 2.2, z = d * 5.6, r = 2.7; b.disc(x, y, z, r, 7, hex('#f4f8fa'), d); b.disc(x + .5, y, z + d * .25, r * .64, 7, hex('#9a6a00'), d); b.disc(x + .7, y, z + d * .45, r * .36, 6, hex('#070d12'), d);
+  for (const d of [1, -1]) { const x = 21, y = .68, z = d * 2.43, r = 1.52; b.disc(x, y, z, r, 7, hex('#f4f8fa'), d); b.disc(x + .5, y, z + d * .25, r * .64, 7, hex('#9a6a00'), d); b.disc(x + .7, y, z + d * .45, r * .36, 6, hex('#070d12'), d);
     const zz = z + d * .7, q: V3[] = [[x - r * 1.2, y + r * 1.35, zz], [x + r * 1.15, y + r * .6, zz], [x + r * 1.15, y + r * .95, zz], [x - r * 1.2, y + r * 1.7, zz]]; if (d > 0) b.quad(q[0], q[1], q[2], q[3], hex('#16212b')); else b.quad(q[0], q[3], q[2], q[1], hex('#16212b')); }
   // faíscas: zigue-zague de 14 a 25 u, giradas no shader (b.w = ângulo de base)
   b.ty = 2; const Y = hex('#fff59d');
@@ -307,7 +327,68 @@ export function buildJunk(id: string): BufferGeometry {
 
 /* ================= BARCO, PESCADOR, ANZOL ================= */
 export interface Skin { hull: string; trim: string; flag?: string }
-/** Barco principal com pescador e vara. Origem = linha d'água no meio do barco (BOATX); ponta da vara em (62, 78) e z = 0. */
+/** Bento. As partes usam a mesma malha e giram nas juntas em OBJ_VS.
+ * A origem acompanha a inclinação e o balanço do barco. */
+export function buildFisher(): BufferGeometry {
+  const b = new GB(), parts: number[] = [];
+  let part = 0;
+  function joint(next: number) {
+    while (parts.length < b.p.length / 3) parts.push(part);
+    part = next;
+  }
+  const tan = hex('#ef9d62'), ink = hex('#192736'), red = hex('#ea552a');
+  const wool = hex('#008881'), gold = hex('#ffb534'), white = hex('#fff1d3');
+  const ball = (x:number,y:number,z:number,a:number,d:number,e:number,c:RGB,n=9) =>
+    b.ball(x,y,z,a,d,e,n,Math.ceil(n*.5),k=>shade(c,-.14+.17*k));
+  const tube = (p:V3[],r:number[],c:RGB) => b.tube(p,r,7,()=>c,true);
+  // Colete acolchoado, cinto, bolso e mão de apoio, presa à vara.
+  tube([[20,17,3],[20,28,3],[20,40,3],[20,45,3]], [10,12,12,7], red);
+  tube([[18,18,13],[17,31,14.7],[15,41,13],[17,45,10]],[2,2,2,2],ink);
+  b.box(23,30,22,30,11,15,hex('#c13a1c'),gold);
+  b.box(23,30,27,30,14.5,15.5,gold);
+  tube([[25,38,-1],[33,30,-2],[40,39,3]],[4.2,3.4,2.5],tan);
+  ball(40,39,4,3.5,4,3,tan);
+  tube([[32,30,5],[42,42,5]],[2.2,1.6],ink);
+  ball(39,32,9,5,5,3,ink);
+  b.disc(39,32,12.3,3.9,12,hex('#a9d4ce'));
+  b.disc(39,32,12.6,2.8,10,ink);
+  joint(1); // cabeça
+  ball(21,54,4,12.9,13,12,tan,14);
+  ball(18.5,49,5,12,9.3,11.1,ink,12);
+  ball(24,46,8,10,8,8.5,ink,11);
+  ball(19,53,10,6.6,5.9,6,ink);
+  ball(14,54,15,3,3.3,2.2,tan);
+  ball(14,54,17,1.4,1.5,.6,hex('#b55736'));
+  ball(33,54,10,3.6,2.9,3.5,hex('#f78e56'));
+  ball(27.7,53,14,4.8,2.5,2.5,hex('#f69661'));
+  ball(28.8,55.8,13.8,1.65,2.35,1.8,ink);
+  ball(29.3,56.4,15.6,.5,.55,.6,white,6);
+  tube([[25,59,15],[27.4,60,14],[30.5,59.5,12]],[1.1,1.25,.75],ink);
+  tube([[22.8,48,16],[26,46.9,16.3],[29.5,47.8,15.5]],[.28,1.05,.25],white);
+  // Gorro de lã com dobra, pontos da costura e etiqueta.
+  ball(18.3,65,3.6,13.8,10.4,13,wool,14);
+  ball(20,62.8,4,15,5.5,14,hex('#0aa79b'),14);
+  for(let i=-5;i<=5;i++) {
+    const a=i*.23, x=20+14*Math.sin(a), z=4+13.6*Math.cos(a);
+    tube([[x,61,z],[x+.5,65,z]],[.55,.43],hex('#006b6a'));
+  }
+  b.box(21,27,60,66,16.7,18.3,gold);
+  joint(2); // ombro e cotovelo
+  tube([[14,37,12],[11,34,16],[12,28,18]],[5.3,5.5,4.4],white);
+  tube([[11.5,31,17],[12,28,18]],[5.2,5.3],hex('#a1c1c8'));
+  joint(3); // antebraço e manopla
+  tube([[12,28,18],[17,27,19],[28,31,17],[36,33,16]],[4,4.4,3.6,2.8],tan);
+  ball(36,33,16,4.2,4.2,4,tan);
+  ball(36,36,18,2.8,1.7,1.6,hex('#ffbf7c'));
+  joint(4);
+  tube([[39,32,13],[36,33,13],[36,33,16]],[1,1,1.4],gold);
+  joint(0);
+  const g=b.geo();
+  g.setAttribute('aPart',new Float32BufferAttribute(parts,1));
+  return g;
+}
+
+/** Barco principal com vara. Origem = linha d'água no meio do barco (BOATX); ponta da vara em (62, 78) e z = 0. */
 export function buildBoat(sk: Skin, tier: number, rodc: string): BufferGeometry {
   const b = new GB();
   const hull = hex(sk.hull), trim = hex(sk.trim), bottom = shade(hull, -.42), dark = shade(hull, -.62), white = hex('#f2f6f8');
@@ -341,25 +422,8 @@ export function buildBoat(sk: Skin, tier: number, rodc: string): BufferGeometry 
     // boia salva-vidas no costado
     const R2 = 5, r2 = 1.8, n = 10, m = 4; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const P = (i: number, j: number): V3 => { const a = i / n * Math.PI * 2, c = j / m * Math.PI * 2; return [32 + Math.cos(a) * (R2 + Math.cos(c) * r2), 4 + Math.sin(a) * (R2 + Math.cos(c) * r2), hwOf(32) * .9 + 2 + Math.sin(c) * r2]; };
       b.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), i % 5 < 2 ? white : hex('#e64a19')); } }
-  // pescador: macacão azul (prisma de 6 lados), cabeça, chapéu de palha e braço
-  const z0 = 3, blue = hex('#3d8ff0'), skin = hex('#f0b27a');
-  { const n = 6, cx = 24.5, pts: V3[] = []; for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2; pts.push([cx + Math.cos(a) * 9.5, 0, z0 + Math.sin(a) * 8]); }
-    for (let j = 0; j < n; j++) { const a = pts[j], c = pts[(j + 1) % n]; b.quad([a[0], 17, a[2]], [c[0], 17, c[2]], [c[0], 42, c[2]], [a[0], 42, a[2]], j === 1 || j === 2 ? blue : shade(blue, -.12)); b.tri([cx, 43, z0], [c[0], 42, c[2]], [a[0], 42, a[2]], shade(blue, .15)); }
-    b.box(20, 29, 30, 40, z0 + 7.6, z0 + 8.4, hex('#2a6fc6')); }
-  b.ball(25, 50.5, z0, 9.5, 9.5, 9.2, 8, 6, k => (k > .5 ? shade(skin, .05) : skin));
-  // rosto virado para a proa e um pouco para a câmera: olho, bochecha e nariz sobre a superfície da cabeça
-  { const on = (dx: number, dy: number, dz: number, k = 1.02): V3 => { const l = Math.hypot(dx, dy, dz); return [25 + dx / l * 9.5 * k, 50.5 + dy / l * 9.5 * k, z0 + dz / l * 9.2 * k]; };
-    b.ty = 1; const e1 = on(.55, .2, .81), e2 = on(.2, .22, .95), ch = on(.62, -.25, .74);
-    b.disc(e1[0], e1[1], e1[2], 1.45, 6, hex('#16212b'), 1); b.disc(e2[0], e2[1], e2[2], 1.3, 6, hex('#16212b'), 1); b.disc(ch[0], ch[1], ch[2], 1.8, 6, hex('#ec8f73'), 1);
-    b.ty = 0; const n0 = on(.78, -.02, .6, 1); b.ball(n0[0] + .6, n0[1], n0[2] + .4, 2.2, 2, 2.2, 6, 3, () => shade(skin, -.06));
-    const m0 = on(.5, -.42, .76, 1.03); b.ty = 1; b.quad([m0[0] - 2, m0[1], m0[2]], [m0[0] + 2, m0[1] + .6, m0[2]], [m0[0] + 2, m0[1] + 1.3, m0[2]], [m0[0] - 2, m0[1] + .7, m0[2]], hex('#8a4b2a')); b.ty = 0; }
-  { const straw = hex('#ffe066'), band = hex('#d9a300'); const n = 10; for (let j = 0; j < n; j++) { const a0 = j / n * Math.PI * 2, a1 = (j + 1) / n * Math.PI * 2;
-      b.tri([25, 58.5, z0], [25 + Math.cos(a1) * 15, 56.5, z0 + Math.sin(a1) * 13], [25 + Math.cos(a0) * 15, 56.5, z0 + Math.sin(a0) * 13], j % 2 ? straw : shade(straw, -.06));
-      b.tri([25, 56, z0], [25 + Math.cos(a0) * 15, 56.5, z0 + Math.sin(a0) * 13], [25 + Math.cos(a1) * 15, 56.5, z0 + Math.sin(a1) * 13], band); }
-    b.ball(25, 58, z0, 8.6, 6.5, 8, 8, 3, k => (k < .2 ? band : straw)); }
-  b.tube([[29, 34, z0 + 6], [35, 36, z0 + 5], [39.5, 37.5, z0 + 4]], [2.4, 2.4, 2.6], 5, () => skin);
   // vara: tubo fino curvo da mão até a ponta (b.ty = 5: a ponta sobe/desce com o arremesso)
-  b.ty = 5; { const rc = hex(rodc), pts: V3[] = []; for (let k = 0; k <= 6; k++) { const t = k / 6, x = (1 - t) * (1 - t) * 37 + 2 * (1 - t) * t * 54 + t * t * 62, y = (1 - t) * (1 - t) * 36 + 2 * (1 - t) * t * 58 + t * t * 78; pts.push([x, y, z0 * (1 - t)]); }
+  b.ty = 5; { const rc = hex(rodc), pts: V3[] = []; for (let k = 0; k <= 6; k++) { const t = k / 6, x = (1 - t) * (1 - t) * 37 + 2 * (1 - t) * t * 54 + t * t * 62, y = (1 - t) * (1 - t) * 36 + 2 * (1 - t) * t * 58 + t * t * 78; pts.push([x, y, 4 * (1 - t)]); }
     const rad = [1.9, 1.7, 1.5, 1.3, 1.1, .9, .7]; const b0 = b.a.length; b.tube(pts, rad, 4, () => rc, true);
     for (let i = b0 / 4; i < b.a.length / 4; i++) b.a[i * 4 + 1] = Math.max(0, (b.p[i * 3] - 37) / 25) ** 2; // peso da curva
     if (rodc === '#263238') { b.ty = 1; b.ball(62, 78, 0, 2.4, 2.4, 2.4, 6, 3, () => hex('#ffd23f')); } }
@@ -388,10 +452,10 @@ export function buildHook(tier: number): BufferGeometry {
   const b = new GB();
   const metal = hex(['#dfe7ec', '#ffd23f', '#8ff3ff'][tier]), dk = shade(metal, -.35);
   const pts: V3[] = [[0, 9, 0], [0, 3, 0]]; for (let k = 1; k <= 6; k++) { const a = -k / 6 * Math.PI * .95; pts.push([-5 + Math.cos(a) * 5, 3 + Math.sin(a) * 5, 0]); }
-  b.tube(pts, pts.map((_, i) => (i === pts.length - 1 ? .5 : 1.3)), 6, (i, j) => (j < 3 ? metal : dk));
+  b.tube(pts, pts.map((_, i) => (i === pts.length - 1 ? .5 : 1.65)), 8, (i, j) => (j < 3 ? metal : dk));
   const tip = pts[pts.length - 1]; b.tri2([tip[0], tip[1], 0], [tip[0] + 2.6, tip[1] + 1, 0], [tip[0] + .4, tip[1] + 3.2, 0], metal, dk, dk);
   // boia vermelha e branca acima do olho
-  b.ball(0, 10.5, 0, 3.6, 3.6, 3.6, 8, 5, k => (k > .1 ? hex('#e53935') : hex('#f4f4f4')));
+  b.ball(0, 10.8, 0, 4.1, 4.1, 4.1, 12, 6, k => (k > .1 ? hex('#e53935') : hex('#f4f4f4')));
   return b.geo();
 }
 
@@ -413,7 +477,7 @@ export function buildRock(seed: number, col: RGB, sx = 1, sy = 1, sz = 1): Buffe
 
 /** Tufo de plantas (Rio): lâminas finas curvadas; peso de balanço cresce para a ponta. */
 export function buildGrass(seed: number): BufferGeometry {
-  const b = new GB(), g1 = hex('#2e7d32'), g2 = hex('#5fae4f'), g3 = hex('#8fcf6a');
+  const b = new GB(), g1 = hex('#197970'), g2 = hex('#509955'), g3 = hex('#a0bc55');
   for (let k = 0; k < 6; k++) { const ang = (hash(seed + k) - .5) * 1.1, hgt = 34 + hash(seed + k * 3) * 46, z = (hash(seed + k * 5) - .5) * 14, n = 4, w = 2.6;
     for (let s = 0; s < n; s++) { const t0 = s / n, t1 = (s + 1) / n, bend = (t: number) => Math.sin(ang) * hgt * t * t * .8, x0 = bend(t0) + k * 2 - 6, x1 = bend(t1) + k * 2 - 6, y0 = hgt * t0, y1 = hgt * t1, w0 = w * (1 - t0 * .8), w1 = w * (1 - t1 * .8), col = s < 2 ? (k % 2 ? g1 : g2) : (k % 2 ? g2 : g3);
       b.tri2([x0 - w0, y0, z], [x0 + w0, y0, z], [x1 + w1, y1, z], col, col, col, t0, t0, t1); b.tri2([x0 - w0, y0, z], [x1 + w1, y1, z], [x1 - w1, y1, z], col, col, col, t0, t1, t1); } }
@@ -421,22 +485,37 @@ export function buildGrass(seed: number): BufferGeometry {
 }
 
 /** Coral (Mar): galhos de 5 lados com ponta arredondada, em duas cores. */
-export function buildCoral(seed: number): BufferGeometry {
-  const b = new GB(), col = hex(hash(seed) > .5 ? '#ff7aa8' : '#ffa552'), tip = shade(col, .4);
+export function buildCoral(seed: number, tint?: RGB): BufferGeometry {
+  const b = new GB(), col = tint || hex(hash(seed) > .5 ? '#ff7aa8' : '#ffa552'), tip = shade(col, .4);
   for (let k = 0; k < 5; k++) { const a = -1.1 + k * .55 + (hash(seed + k) - .5) * .3, l = 18 + hash(seed + k * 2) * 20, z = (hash(seed + k * 7) - .5) * 10;
     const p0: V3 = [0, 0, z * .3], p1: V3 = [Math.sin(a) * l * .5, Math.cos(a) * l * .55, z * .6], p2: V3 = [Math.sin(a) * l, Math.cos(a) * l, z];
     b.tube([p0, p1, p2], [3.2, 2.4, 1.8], 5, () => shade(col, -.08 * (k % 2)), false);
     for (let i = b.a.length / 4 - 5 * 2 * 2 * 3; i < b.a.length / 4; i++) b.a[i * 4 + 1] = Math.max(0, b.p[i * 3 + 1] / l) * .5;
-    b.ball(p2[0], p2[1], p2[2], 3.4, 3.4, 3.4, 6, 3, () => tip); }
+    if(seed%3===0) b.ball(p2[0],p2[1],p2[2],3.8,4,3.8,5,3,()=>tip);
+    else {
+      for(const d of [-1,1]){
+        const u:V3=[p2[0]+d*(seed%2?5:2),p2[1]+(seed%2?3:9),p2[2]+d*3];
+        b.tube([p1,p2,u],[1.9,1.6,.6],4,(i)=>i?tip:col,false);
+      }
+    } }
   return b.geo();
 }
 
-/** Árvore da margem: tronco e duas copas de 6 lados. */
-export function buildTree(s: number): BufferGeometry {
-  const b = new GB(), tr = hex('#6d4c41'), g1 = hex('#2e7d32'), g2 = hex('#4caf50');
-  b.tube([[0, 0, 0], [0, 16 * s, 0]], [2.6 * s, 2 * s], 5, () => tr, false);
-  const cone = (y0: number, y1: number, r: number, col: RGB) => { const n = 6; for (let j = 0; j < n; j++) { const a0 = j / n * Math.PI * 2, a1 = (j + 1) / n * Math.PI * 2; b.tri([Math.cos(a0) * r, y0, Math.sin(a0) * r], [0, y1, 0], [Math.cos(a1) * r, y0, Math.sin(a1) * r], j % 2 ? col : shade(col, .1)); b.tri([Math.cos(a1) * r, y0, Math.sin(a1) * r], [0, y0 - 2, 0], [Math.cos(a0) * r, y0, Math.sin(a0) * r], shade(col, -.3)); } };
-  cone(10 * s, 34 * s, 13 * s, g1); cone(22 * s, 44 * s, 9.5 * s, g2);
+/** Mata ciliar. Toda a margem usa uma única malha. */
+export function buildRiverbank(): BufferGeometry {
+  const b=new GB();
+  for(let i=0;i<32;i++){
+    const x=-108+i*19, z=-340-hash(i)*210, h=(23+hash(i+30)*53)*(.45+.55*Math.min(1,Math.abs(x-215)/125));
+    b.box(x-15,x+15,-4,10,z-10,z+4,hex('#174239'));
+    const tint=mixc(hex('#164844'),hex('#69933e'),hash(i+200)*.85);
+    b.tube([[x,0,z],[x+1,h*.7,z]],[h*.07,h*.028],4,()=>hex('#47392c'),false);
+    for(let k=0;k<3;k++){
+      const r=h*(.185+hash(i*81+k)*.18);
+      const top=k===2;
+      b.ball(x+(top?0:(k-.5)*h*.38),h*(top?.88:.5+hash(45*i+k)*.2),z-k*6,r*1.29,r*.93,r,6,3,
+        t=>shade(tint,(top?.1:-.09)+t*.24));
+    }
+  }
   return b.geo();
 }
 

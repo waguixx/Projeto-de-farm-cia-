@@ -25,9 +25,9 @@ const D = 900, NEAR = 120, FAR = 4200;
 const YAW = .35; // peixe levemente virado para a câmera (3/4): mostra volume e deixa a onda da natação aparecer
 const WTINT: [number, number, number][] = [[.85, 1, .9], [.8, .95, 1], [.75, .92, 1], [.6, .75, 1]], WRAYS = [1, .9, .35, .08];
 const SKYS: Record<string, [string, string, string, string, number, number]> = { // topo, meio, baixo, horizonte, posições
-  rio: ['#2f9cf0', '#6cc4fb', '#b6e6ff', '#ecfbff', .3, .7], mar: ['#2a2870', '#b94c8c', '#ff955a', '#ffdc8f', .2, .6],
+  rio: ['#4387c5', '#76b9df', '#f8d5aa', '#ffe7bb', .3, .7], mar: ['#2a2870', '#b94c8c', '#ff955a', '#ffdc8f', .2, .6],
   gelo: ['#050d26', '#123a66', '#2f6f96', '#4f9bbd', .35, .7], abismo: ['#07030f', '#1d0f33', '#2e1a48', '#43275e', .35, .7] };
-const HAZE: Record<string, string> = { rio: '#e4f6fb', mar: '#ffd9a0', gelo: '#6faac8', abismo: '#4a2f66' };
+const HAZE: Record<string, string> = { rio: '#ffe8c0', mar: '#ffd9a0', gelo: '#6faac8', abismo: '#4a2f66' };
 const DEPN: Record<string, string> = { rio: '#05231d', mar: '#0b0a2c', gelo: '#0a2c44', abismo: '#05030f' };
 const TINY: Record<string, [string, string]> = { rio: ['#9cc9bf', '#e6fff7'], mar: ['#9dbfe0', '#f0f8ff'], gelo: ['#c8e8f7', '#ffffff'], abismo: ['#5fbfb7', '#c9fff7'] };
 const RODC = ['#7a4b2a', '#c62828', '#263238'], LINEC = [0xf2f6f8, 0xffe98a, 0x8fe9ff];
@@ -60,15 +60,18 @@ export class R3D {
   ok = false; failed = false; lost = 0; err = '';
   readonly cv: HTMLCanvasElement;
   info = { calls: 0, tris: 0, ms: 0, programs: 0, geometries: 0 };
+  private fisher!: Mesh;
   private h: Host; private r!: WebGLRenderer; private scene = new Scene(); private cam = new PerspectiveCamera();
   private wScene = new Scene(); private oCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1); private rt!: WebGLRenderTarget; private wMat = MAT.water();
-  private dprCap = 2; private wq = 1; private cssW = 360; private cssH = 640;
+  // Com MSAA, 1,6 amostras lineares por px CSS na cena. A água difusa
+  // usa um alvo próprio. O texto do HUD continua na resolução do Canvas.
+  private readonly dprCap = 1.6; private readonly wq = .72; private cssW = 360; private cssH = 640;
   private recs = new Map<any, Rec>(); private list: Rec[] = []; private auxC: Color[] = []; private sceneId = ''; private sceneObjs: Object3D[] = []; private sceneGeos: BufferGeometry[] = [];
-  private walls: Wall[] = []; private plants: InstancedMesh | null = null; private rocks: InstancedMesh | null = null; private fg: InstancedMesh | null = null; private tiny: Rec | null = null;
+  private walls: Wall[] = []; private plants: InstancedMesh[] = []; private rocks: InstancedMesh | null = null; private fg: InstancedMesh | null = null; private tiny: Rec | null = null;
   private gAct = new Group(); private gNear = new Group(); private gMid = new Group(); private gFar = new Group(); private sky = new Group(); private clouds: Object3D[] = []; private boat: Mesh | null = null; private aux!: InstancedMesh; private hook: Mesh[] = [];
   private line!: Mesh; private lineP!: Float32Array; private lineMat = MAT.line(); private rays!: Mesh; private pts!: Points;
   private ex = 180; private lastRt = 0; private tip = new Vector3(); private boatKey2 = -1;
-  private surfY = 0; // y do mundo do jogo onde está a linha d'água na tela (para o 2D saber)
+
 
   constructor(before: HTMLElement, host: Host) {
     this.h = host;
@@ -139,7 +142,7 @@ export class R3D {
   }
   forceLose() { this.r.forceContextLoss(); }
   private gpu = '';
-  /** só para o painel do teste de FPS: DPR efetivo, tamanhos (3D e água), nível da guarda, antialias de fato e GPU */
+  /** só para o painel do teste de FPS: DPR efetivo, tamanhos (3D e água), antialias de fato e GPU */
   diag() {
     const r = this.r; if (!r) return null; const gl = r.getContext(); const a = gl.getContextAttributes();
     if (!this.gpu) { try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); this.gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''); } catch (_) { /* nada */ } }
@@ -151,6 +154,8 @@ export class R3D {
 
   /* ---------------- construção ---------------- */
   private buildStatic() {
+    this.fisher=new Mesh(M.buildFisher(),MAT.fisher());
+    this.fisher.frustumCulled=false;
     // partículas: poeira em várias profundidades e bolhas
     { const a: number[] = []; for (let i = 0; i < 110; i++) { const k = i < 90 ? 0 : 1; a.push(-60 + M.hash(i + 1) * 480, M.hash(i + 50) * 1500, k ? -20 - M.hash(i + 9) * 160 : -560 + M.hash(i + 9) * 640, k); }
       const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(new Array(110 * 3).fill(0), 3)); g.setAttribute('aM', new Float32BufferAttribute(a, 4));
@@ -158,14 +163,16 @@ export class R3D {
     // raios de luz
     { const b = new M.GB(); for (let i = 0; i < 5; i++) { const x = 30 + i * 74 + M.hash(i + 120) * 30, w0 = 10 + M.hash(i + 121) * 16, w1 = w0 * 3, sk = -90 - M.hash(i + 122) * 40, z = -140 - i * 90, al = .55 + M.hash(i + 123) * .3; b.w = i * 1.7;
         b.v([x, 0, z], [1, 1, 1], al); b.v([x + w0, 0, z], [1, 1, 1], al); b.v([x + w0 + sk + w1, -620, z], [1, 1, 1], 0); b.v([x, 0, z], [1, 1, 1], al); b.v([x + w0 + sk + w1, -620, z], [1, 1, 1], 0); b.v([x + sk, -620, z], [1, 1, 1], 0); }
-      const g = b.geo(); const ap = g.getAttribute('aSwim'); for (let i = 0; i < ap.count; i++) ap.setX(i, (g.getAttribute('position').getY(i) < -1) ? 1 : 0);
+      const g = b.geo(); const ap = g.getAttribute('aSwim'); for (let i = 0; i < ap.count; i++) {
+        ap.setX(i, g.getAttribute('position').getY(i)<-1?1:0);
+        ap.setZ(i,[0,1,1,0,1,0][i%6]);
+      }
       this.rays = new Mesh(g, MAT.rays()); this.rays.frustumCulled = false; this.gMid.add(this.rays); }
     // paredes: perto, meio e longe (mesmo programa, uniforms diferentes)
     const mkWall = (dy: number, rows: number, cols: number[], o: Omit<Wall, 'mesh' | 'mat' | 'dy'>) => { const mat = MAT.wall(new Vector3(.2, .3, .25)); const mesh = new Mesh(wallGeo(rows, dy, cols), mat); mesh.frustumCulled = false; (o.zf > -200 ? this.gNear : o.zf > -500 ? this.gMid : this.gFar).add(mesh); this.walls.push({ mesh, mat, dy, ...o }); };
-    mkWall(30, 52, [-1, 0, .2, .45, .72, 1], { zf: -150, base: 14, amp: 11, rec: 30, rough: 9, seed: 0, zn: -6 });
-    mkWall(46, 62, [-1, 0, .33, .66, 1], { zf: -430, base: 34, amp: 26, rec: 46, rough: 20, seed: 900, zn: -250 });
-    mkWall(72, 66, [-1, 0, .5, 1], { zf: -1050, base: 40, amp: 70, rec: 80, rough: 36, seed: 1300, zn: -760 });
-    // cardume de ambiente (28 peixinhos) usa o material de natação
+    mkWall(34, 44, [-1, 0, .2, .45, .72, 1], { zf: -150, base: 14, amp: 11, rec: 30, rough: 9, seed: 0, zn: -6 });
+    mkWall(52, 45, [-1, 0, .33, .66, 1], { zf: -430, base: 34, amp: 26, rec: 46, rough: 20, seed: 900, zn: -250 });
+    mkWall(86, 44, [-1, 0, .5, 1], { zf: -1050, base: 9, amp: 41, rec: 65, rough: 36, seed: 1300, zn: -760 });
     // barquinhos auxiliares: cor do casco e da vela por instância (cores do jogo, convertidas uma vez)
     this.aux = new InstancedMesh(M.buildAux(), MAT.obj(), 6); // material próprio: instanciado com cor (o do barco não é) this.aux.frustumCulled = false; this.aux.instanceMatrix.setUsage(DynamicDrawUsage);
     this.auxC = this.h.AUXC.map(c => new Color(c)); for (let k = 0; k < 6; k++) this.aux.setColorAt(k, this.auxC[k % this.auxC.length]); this.gAct.add(this.aux);
@@ -190,13 +197,22 @@ export class R3D {
     for (const g of this.sceneGeos) g.dispose();
     for (const r of this.list) { this.gAct.remove(r.mesh); r.mesh.dispose(); r.mesh.geometry.dispose(); } // materiais são compartilhados (shared): não descarta
     this.recs.clear(); this.list = []; this.sceneObjs = []; this.sceneGeos = []; this.clouds = [];
-    if (this.tiny) { this.tiny.mesh.parent && this.tiny.mesh.parent.remove(this.tiny.mesh); this.tiny.mesh.dispose(); this.tiny.mesh.geometry.dispose(); this.tiny = null; }
+    if (this.tiny) { this.tiny.mesh.removeFromParent(); this.tiny.mesh.dispose(); this.tiny.mesh.geometry.dispose(); this.tiny = null; }
     const id = sc.id, wall = M.hex(sc.wall), w1 = M.hex(sc.water[1]);
     const wc = [M.shade(wall, .05), M.mixc(wall, w1, .3), M.mixc(M.shade(wall, -.2), w1, .35)];
     this.walls.forEach((w, i) => { const c = wc[i]; (w.mat.uniforms.uWallC.value as Vector3).set(c[0], c[1], c[2]); });
     // plantas da parede (Rio: tufos; Mar: corais; Gelo: cristais; Abismo: corais escuros)
-    const pg = id === 'rio' ? M.buildGrass(3) : id === 'mar' ? M.buildCoral(5) : M.buildRock(11, id === 'gelo' ? M.hex('#d6f4ff') : M.hex('#4b3a7a'), .7, 1.6, .7);
-    this.sceneGeos.push(pg); this.plants = this.own(new InstancedMesh(pg, shared('under'), 14)); this.plants.instanceMatrix.setUsage(DynamicDrawUsage); this.gNear.add(this.plants);
+    const colors=id==='mar'?['#ff6354','#f7ba50','#d776cc','#ffc797']:
+      id==='gelo'?['#73b8ed','#aedffe','#72dad7','#d1f3ff']:
+      id==='abismo'?['#5641bf','#4bbbaf','#a25cb6','#5486ba']:['#216953','#a4ae58','#5b9956','#397670'];
+    this.plants=colors.map((color,k)=>{
+      const seed=2+k*5;
+      const pg=id==='rio' ? M.buildGrass(seed) : M.buildCoral(seed,M.hex(color));
+      this.sceneGeos.push(pg);
+      const plant=this.own(new InstancedMesh(pg,shared('under'),12));
+      plant.instanceMatrix.setUsage(DynamicDrawUsage);
+      this.gNear.add(plant);return plant;
+    });
     const rg = M.buildRock(7, M.mixc(wall, w1, .15), 1, .8, 1); this.sceneGeos.push(rg); this.rocks = this.own(new InstancedMesh(rg, shared('under'), 12)); this.rocks.instanceMatrix.setUsage(DynamicDrawUsage); this.gMid.add(this.rocks);
     const fgG = M.buildRock(19, M.hex(DEPN[id] || DEPN.rio), 1, 1.5, .8); this.sceneGeos.push(fgG); this.fg = this.own(new InstancedMesh(fgG, shared('under'), 6)); this.fg.instanceMatrix.setUsage(DynamicDrawUsage); this.gAct.add(this.fg);
     const tc = TINY[id] || TINY.rio; this.tiny = this.instMesh(M.buildTiny(M.hex(tc[0]), M.hex(tc[1])), shared('fish'), 32); this.gMid.add(this.tiny.mesh);
@@ -219,19 +235,18 @@ export class R3D {
         b.tri([x0, 0, z0], [x1, 0, z0], [x1, 0, z1], c0, c0, c1, f0, f0, f1); b.tri([x0, 0, z0], [x1, 0, z1], [x0, 0, z1], c0, c1, c1, f0, f1, f1); }
       add(b.geo(), 0, 0, -2); }
     if (id === 'rio') {
-      add(M.buildSun(80, M.hex('#fff3a0'), M.hex('#fff9d6')), -280, 430, -2600); // fica perto de x 62, y -158 na tela, como o sol do 2D
-      add(M.buildRidge(1, -900, 700, 210, -260, M.hex('#a9dcae'), 16, .25), 0, 0, -1500);
-      add(M.buildRidge(2, -260, 300, 120, -140, M.hex('#6cc06f'), 12, .3), 0, 0, -620);
-      add(M.buildRidge(3, 160, 620, 105, -120, M.hex('#4aa04f'), 12, .3), 0, 0, -520);
-      const T = [[240, -330, 1.25], [282, -300, 1.6], [350, -320, 1.4], [318, -360, 1.1], [40, -320, 1.3], [-10, -350, 1.5]];
-      for (const [x, z, s] of T) add(M.buildTree(1), x, 0, z, s, x);
-      for (let i = 0; i < 3; i++) this.clouds.push(add(M.buildCloud(i + 4, M.hex('#ffffff'), M.hex('#b9d6ea')), 0, 330 + i * 60, -1500 - i * 200, 1.6 + i * .2));
+      add(M.buildSun(60, M.hex('#fff9d2'), M.hex('#ffe697')), 316, 209, -2600);
+      add(M.buildRidge(1, -900, 700, 156, -260, M.hex('#6b9f96'), 45, .18), 0, 0, -1500);
+      add(M.buildRidge(2, -260, 300, 86, -140, M.hex('#327967'), 34, .21), 0, 0, -620);
+      add(M.buildRidge(3, 160, 620, 92, -120, M.hex('#255f57'), 34, .2), 0, 0, -520);
+      add(M.buildRiverbank(),0,0,0);
+      for (let i = 0; i < 1; i++) this.clouds.push(add(M.buildCloud(i + 4, M.hex('#ffffff'), M.hex('#b9d6ea')), 0, 330 + i * 60, -1500 - i * 200, 1.6 + i * .2));
     } else if (id === 'mar') {
-      add(M.buildSun(130, M.hex('#fff0b8'), M.hex('#ffd59a')), 400, 6, -2600); // pôr do sol: metade escondida pela superfície
+      add(M.buildSun(99, M.hex('#fff0b8'), M.hex('#ffd59a')), 400, 6, -2600); // pôr do sol: metade escondida pela superfície
       add(M.buildRidge(5, -1200, 300, 150, -200, M.hex('#6a3f78'), 12, .45), 0, 0, -1700);
       add(M.buildRidge(6, 300, 560, 64, -90, M.hex('#3a2458'), 8, .3), 0, 0, -420);
       add(M.buildPalm(), 430, 34, -430, 1.4);
-      for (let i = 0; i < 3; i++) this.clouds.push(add(M.buildCloud(i + 9, M.hex(i % 2 ? '#ffc4aa' : '#a5739f'), M.hex(i % 2 ? '#c86e82' : '#5a3a72')), 0, 300 + i * 70, -1500 - i * 220, 1.7 + i * .2));
+      for (let i = 0; i < 1; i++) this.clouds.push(add(M.buildCloud(i + 9, M.hex(i % 2 ? '#ffc4aa' : '#a5739f'), M.hex(i % 2 ? '#c86e82' : '#5a3a72')), 0, 300 + i * 70, -1500 - i * 220, 1.7 + i * .2));
     } else if (id === 'gelo') {
       add(M.buildRidge(7, -900, 900, 260, -200, M.hex('#2f5f86'), 10, .6), 0, 0, -1700);
       add(M.buildRidge(8, 190, 520, 140, -100, M.hex('#dff3fb'), 6, .7), 0, 0, -380);
@@ -285,13 +300,13 @@ export class R3D {
     this.cam.projectionMatrix.makePerspective((x0 - ex) * f, (x1 - ex) * f, (ey - y0) * f, (ey - y1) * f, NEAR, FAR);
     this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert();
     // ---- uniforms comuns
-    const surfFrac = (0 - y0) / (y1 - y0); this.surfY = 0;
+    const surfFrac = (0 - y0) / (y1 - y0);
     U.uA.value.set(rt, cam, surfFrac, this.cv.height);
     const deep = Math.max(0, cam) / h.PPM;
     U.uB.value.set(this.cv.height / H, Math.min(.18, deep / 900), cast ? -2 : 2, (sc.id === 'abismo' ? .02 : sc.id === 'gelo' ? .06 : .1) * Math.max(0, 1 - deep / 90));
     const abyss = sc.id === 'abismo', dm = (Math.max(cam, 0) + cam + H) / (2*h.PPM);
     U.uSpot.value.set(cast ? G.hx : W*.5, cast ? H-G.hy+cam : H*.5,
-      Math.min(abyss?.72:.62, Math.max(0,(dm-(abyss?20:55))/260)), 0);
+      Math.min(abyss ? .72 : .62, Math.max(0,(dm-(abyss ? 20 : 55))/260)), S.scene);
     // água: mesmos valores do water.ts
     const wu = this.wMat.uniforms, i = Math.min(3, S.scene);
     (wu.uSize.value as Vector2).set(W, H); (wu.uW.value as Vector4).set(cam, rt % 1000, i === 3 ? 1 : 0, WRAYS[i]);
@@ -300,11 +315,23 @@ export class R3D {
     for (const w of this.walls) { const k = (D - w.zf) / D, top = ey + (y0 - ey) * k; const u = w.mat.uniforms;
       (u.uWall.value as Vector4).set(w.base, w.amp, w.zn, w.zf); (u.uWall2.value as Vector4).set(Math.floor((top - 60) / w.dy) * w.dy, w.rec, w.rough, w.seed); }
     // ---- plantas (borda da parede de perto), pedras do meio e da frente: vagas presas ao mundo
-    if (this.plants) { const m = this.plants.instanceMatrix.array as Float32Array; let n = 0;
-      for (let k = Math.floor((cam - 120) / 110); k <= Math.floor((cam + H + 80) / 110) && n < 14; k++) { const wy = k * 110 + M.hash(k) * 60; if (wy < 70) continue;
-        const side = k & 1, sd = side ? 1 : -1, grow = Math.max(0, Math.min(1, (wy - 30) / 120)), nn = Math.sin(wy * .013 + sd * 40) * .5 + Math.sin(wy * .031 + 2 + sd * 9) * .3 + Math.sin(wy * .0071 + 5) * .2, ed = (14 + 11 * nn) * grow - 3;
-        const s = sc.id === 'rio' ? .7 + M.hash(k + .5) * .5 : .8 + M.hash(k + .5) * .5; inst(m, n++, side ? W - ed : ed, -wy, -4, 0, side ? .55 : -.55, s); }
-      this.plants.count = n; this.plants.instanceMatrix.needsUpdate = true; }
+    {
+      for (const plant of this.plants) plant.count=0;
+      // Cada trecho usa cachos presos à parede, com intervalos e lados independentes.
+      for (let k=Math.floor((cam-200)/162); k<=Math.floor((cam+H+95)/162); k++) {
+        const y=k*162+M.hash(k+18)*89, right=M.hash(k+13)>.5, sd=right?1:-1;
+        for(let j=0;j<(M.hash(k+11)>.55?3:2);j++){
+          const h=M.hash(k*9+j+51), plant=this.plants[Math.floor(h*4)];
+          const wy=y+j*18;
+          if(wy<75||plant.count>=12)continue;
+          const nn=Math.sin(wy*.013+sd*40)*.5+Math.sin(wy*.031+2+sd*9)*.3+Math.sin(wy*.0071+5)*.2;
+          const ed=(14+11*nn)*Math.min(1,(wy-30)/120)-4;
+          const size=(j===1?1:.62)*(.77+M.hash(k*17+j)*.57);
+          inst(plant.instanceMatrix.array as Float32Array,plant.count++,right?W-ed:ed,-wy,-3,
+            h*1.3-.65,sd*(.22+.62*M.hash(k*11+j+41)),size);
+        }
+      }
+      for(const plant of this.plants)plant.instanceMatrix.needsUpdate=true; }
     if (this.rocks) { const m = this.rocks.instanceMatrix.array as Float32Array; let n = 0;
       for (let k = Math.floor((cam - 500) / 170); k <= Math.floor((cam + H + 500) / 170) && n < 12; k++) { const wy = k * 170 + M.hash(k + 7) * 80; if (wy < 120) continue;
         const side = M.hash(k + 3) < .5, x = 10 + M.hash(k + 4) * 70, z = -200 - M.hash(k + 5) * 160, s = 16 + M.hash(k + 6) * 22; inst(m, n++, side ? W - x : x, -wy, z, M.hash(k) * 6, 0, s); }
@@ -332,7 +359,7 @@ export class R3D {
     // peixes no anzol e peixes voando para o barco
     const hyS = cast ? G.hy - cam : sy + 34 + Math.sin(t * 2) * 3, hyW = hyS + cam;
     if (cast) for (let k = 0; k < G.caught.length; k++) { const c = G.caught[k], r = this.recDef(c.def); if (r.n >= r.cap) continue; const j = r.n++, s = Math.min(.8, 34 / c.def.w);
-      inst(r.m, j, G.hx + (k % 2 ? 6 : -6), -(hyW + 12 + k * 5), 3 + k * .6, -YAW, Math.PI / 2 - Math.sin(t * 10 + k) * .18, s); r.a[j * 4] = t * 1.6 + k; r.a[j * 4 + 1] = c.gold ? 1 : 0; }
+      inst(r.m, j, G.hx + (k % 2 ? 6 : -6), -(hyW + 21 + k * 5), 3 + k * .6, -YAW, Math.PI / 2 - Math.sin(t * 10 + k) * .18, s); r.a[j * 4] = t * 1.6 + k; r.a[j * 4 + 1] = c.gold ? 1 : 0; }
     for (let k = 0; k < h.FL.length; k++) { const f0 = h.FL[k]; if (f0.t < 0) continue; const r = this.recDef(f0.def); if (r.n >= r.cap) continue;
       const p = f0.t / f0.d, j = r.n++, x = f0.x0 + (h.BOATX - 8 - f0.x0) * p, y = 8 - 34 * p - 74 * Math.sin(p * Math.PI); inst(r.m, j, x, -y, 4, -YAW, -p * 7, Math.min(.9, 36 / f0.def.w)); r.a[j * 4] = t * 2 + k; r.a[j * 4 + 1] = f0.gold ? 1 : 0; }
     for (let k = 0; k < L.length; k++) { const r = L[k]; r.mesh.count = r.n; r.mesh.visible = r.n > 0; if (r.n) { r.mesh.instanceMatrix.needsUpdate = true; r.aAttr.needsUpdate = true; } } // envia o buffer inteiro (até 36 x 64 bytes): sem objetos de faixa por quadro
@@ -341,7 +368,10 @@ export class R3D {
     if (showTop) {
       for (let k = 0; k < this.clouds.length; k++) { const c = this.clouds[k]; c.position.x = ((k * 520 + t * (14 + k * 3)) % 2200 + 2200) % 2200 - 1000; }
       const tier = h.boatTier(), skI = S.skin | 0, sk = h.SKINS[skI] || h.SKINS[0], rodT = h.rodTier(), key = skI * 100 + tier * 10 + rodT;
-      if (key !== this.boatKey2) { if (this.boat) { this.gAct.remove(this.boat); this.boat.geometry.dispose(); } this.boat = new Mesh(M.buildBoat(sk, tier, RODC[rodT]), shared('obj')); this.boat.frustumCulled = false; this.gAct.add(this.boat); this.boatKey2 = key; }
+      if (key !== this.boatKey2) { if (this.boat) { this.gAct.remove(this.boat); this.boat.geometry.dispose(); } this.boat = new Mesh(M.buildBoat(sk, tier, RODC[rodT]), shared('obj')); this.boat.frustumCulled = false; this.boat.add(this.fisher); this.gAct.add(this.boat); this.boatKey2 = key; }
+      const cheer=!cast&&G.rt<G.cheerUntil, up=G.phase==='up', shock=G.stun>0;
+      U.uPose.value.set(shock ? .4 : cheer ? .21 : up ? -.07 : cast ? -.15 : .035*Math.sin(t*3),
+        shock?1.25:cheer?1.75:0,up?t*11:0,up&&!shock?1:0);
       const bx = h.BOATX, bob = Math.sin(t * 2 + bx) * 2.5;
       this.boat!.position.set(bx, -bob, 0); this.boat!.rotation.set(Math.sin(t * 1.25) * .045, 0, -Math.sin(t * 1.6 + bx) * .035); this.boat!.visible = true;
       const am = this.aux.instanceMatrix.array as Float32Array, na = Math.min(6, S.up.boat | 0);
