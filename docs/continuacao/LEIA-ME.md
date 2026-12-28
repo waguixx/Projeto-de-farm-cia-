@@ -11,7 +11,8 @@ As linhas citadas na sentença são do commit f4abb6e; os Lotes A e N deslocaram
 | N (guarda, `npa`, `server`, Licenças) | feito. `npm test` rc=0 em 1 rodada, `npm run perf` dentro do limite, gzip do dist 114.212 -> 117.022 bytes |
 | Nome | aplicado em `ccr-b80a8ec4-sl5hg1` |
 | B | versão de emergência aprovada pelo Wagner após duas rodadas. Veja [resultados e pendências](lote-b.md). |
-| C, D, P, M, 3D-T, 3D-A | continuação autorizada pelo Wagner |
+| C | r2 arquivado após 2 rodadas. A câmera continua a do B. |
+| D, P, M, 3D-T, 3D-A | continuação autorizada pelo Wagner |
 
 O `main` recebeu o PR #1 (até o Lote T). A e N estão só no branch `ccr-b80a8ec4-sl5hg1`.
 
@@ -23,8 +24,12 @@ O `main` recebeu o PR #1 (até o Lote T). A e N estão só no branch `ccr-b80a8e
 - NÃO trocar a chave do save, `pesca-arcade-v1`.
 - Falta o Wagner conferir o nome na Play e no INPI.
 
+## Câmera
+
+Medimos 200 lançamentos em cada combinação de tela, mar e carretilha. Nenhum dos 24 tempos de aviso p5 piorou, mas o p99 da variação de velocidade da câmera subiu em 12 de 12 combinações com o fator 0,69 e 11 de 12 com 0,66. O maior p99 foi de 1,11 para 9,56 unidades por quadro². O teste usa a segunda diferença de camY com passo de 1/60 s, incluindo viradas, pausas e choques. A subida rápida continua para v1.1. Com a câmera mantida, o p5 ficou de 0,50 a 0,68 s na carretilha 6 e de 0,28 a 0,42 s na 12.
+
 ## Arquivos desta pasta
-- `lote-c-camera-r2.patch`: câmera do Lote C. Foi feito sobre 08ae517; aplicar depois do B, provavelmente à mão.
+- `lote-c-camera-r2.patch`: câmera do Lote C, arquivada após o teste.
 - `shots-fix.mjs`: prints determinísticos (`node shots-fix.mjs <dist> <saida>`); confira os caminhos de import antes de usar.
 - `sentenca-3d.md` e `sentenca-lote4.md`: sentenças anteriores que a de 2026-12-23 cita.
 - O protótipo 3D está em `docs/prototipos/3d-real/`; a base dele é abd309c.

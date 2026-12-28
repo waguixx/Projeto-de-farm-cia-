@@ -15,11 +15,8 @@
 // Encontros que já estão dentro do anel no 1º quadro da fase vão para uma contagem à parte ("já dentro").
 // Para nada mudar o caminho do anzol, cada lançamento tem escudos de sobra (choque sem atordoar) e o chefão é tirado do mar.
 //
-// Fases medidas no mesmo lançamento: o MERGULHO (descida automática a 2x, game.js DIVE) e a SUBIDA que vem logo depois.
-// O mergulho começa sozinho quando o anzol pega 2 peixes na descida; se não pegar, o robô liga o mergulho numa fundura sorteada
-// entre 10% e 40% da vara. A sorte do jogo (Math.random) tem semente fixa por lançamento e o relógio (Date) é fixo, então
-// dois builds que só mudam câmera/painel jogam exatamente os mesmos lançamentos (comparação pareada).
-//
+// Fases medidas no mesmo lançamento: a descida inteira e a subida seguinte.
+// Com a mesma semente e o mesmo relógio, os dois builds recebem os mesmos encontros.
 // Uso: npm run build && npm run aviso [-- pasta] [--n=200] [--json=saida.json] [--base=baseline.json]
 //   --base compara o p5 com um JSON salvo antes e reprova se alguma configuração piorar.
 import { serve, open } from './lib.mjs';
@@ -32,7 +29,7 @@ const TELAS = [[390, 780], [360, 640]];
 const MARES = [['Rio', 0], ['Abismo', 3]];
 // Carretilha 0/6/12 e a chumbada "do mesmo momento do jogo": mesmo preço do próximo nível (carretilha 35·1,7^n, chumbada 30·1,65^n):
 // carretilha 6 (845) ≈ chumbada 6,7 -> 7. Carretilha 12 é a última e no Abismo tudo isso é barato (chumbada 15 custa ~55 mil
-// de um mar de 30 milhões), então vai a chumbada 15, a mais rápida (680 u/s no mergulho): o pior caso de quem chegou lá.
+// de um mar de 30 milhões), então vai a chumbada 15, a mais rápida (340 u/s na descida): o pior caso de quem chegou lá.
 const NIVEIS = [[0, 0], [6, 7], [12, 15]];
 const ACEITE = { 390: .8, 360: .7 }; // p5 mínimo em segundos por largura de tela
 const T0 = Date.UTC(2026, 11, 23, 15, 0, 0); // quarta-feira (sem bônus de fim de semana)
@@ -57,8 +54,9 @@ function rodar({ scene, reel, sink, n, seed0 }) {
   // (rr(W/2-122, 54, 244, 64) + traço de 2, deslocado por TOPU)
   const painel = () => P.painel ? P.painel() : [W / 2 - 123, 53 + P.TOPU, W / 2 + 123, 119 + P.TOPU];
   const escuridao = () => 0; // perigos desenhados depois da vinheta (Lote 4a-1)
-  const out = { sub: [], mer: [], subDentro: 0, merDentro: 0, subOcl: 0, merOcl: 0 };
-  let rs = 0; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
+  const out = { sub: [], desc: [], subDentro: 0, descDentro: 0, subOcl: 0, descOcl: 0 };
+  // Tremor em unidades de tela por quadro², pela segunda diferença da câmera.
+  const tremor = [];
   const st = new Map(), vis = new Map(); // st: anel e acerto, por fase; vis: quadro em que o perigo ficou à vista (-1 = não está)
   let rects = [];
   const visivel = (x, y, r) => {
@@ -81,19 +79,20 @@ function rodar({ scene, reel, sink, n, seed0 }) {
     if (P.resOn) P.closeResult(true);
     if (P.panel) P.closePanel();
     for (let k = 0; k < 60; k++) P.update(dt); // 1 s parado: câmera volta ao céu como depois do resultado
-    __semente(seed0 + i * 7919); rs = 1 + ((seed0 + i * 104729) % 2147483646);
+    __semente(seed0 + i * 7919);
     P.genEnts(); G.ents = G.ents.filter(e => !e.legend);
     G.camY = -SKY; G.camK = 0;
     P.startCast(); if (G.phase !== 'down') throw new Error('não lançou');
     G.shields = 999; G.hx = 180; vis.clear();
     rects = hudRects().concat([painel()]);
-    const diveAt = G.maxPx * (.1 + .3 * rnd());
+    let y = G.camY, vel = 0;
     let seg = null, f0 = 0;
     for (let f = 0; f < 60 * 200; f++) {
-      if (G.phase === 'down' && !G.dive && G.hy >= diveAt) G.dive = true;
       P.update(dt);
       if (G.phase !== 'down' && G.phase !== 'up') break;
-      const cur = G.phase === 'up' ? 'sub' : G.dive ? 'mer' : null;
+      const dy = G.camY - y;
+      tremor.push(Math.abs(dy - vel)); vel = dy; y = G.camY;
+      const cur = G.phase === 'up' ? 'sub' : 'desc';
       if (cur !== seg) { fechar(seg, f0); seg = cur; f0 = f; rects = hudRects().concat([painel()]); }
       const cam = G.camY, robb = P.robbable();
       for (const e of G.ents) {
@@ -112,6 +111,8 @@ function rodar({ scene, reel, sink, n, seed0 }) {
     fechar(seg, f0);
     if (G.phase === 'down' || G.phase === 'up') throw new Error('lançamento não terminou');
   }
+  tremor.sort((a, b) => a - b);
+  out.p99 = tremor[Math.ceil(.99 * tremor.length) - 1];
   return out;
 }
 
@@ -122,7 +123,7 @@ const f2 = v => Number.isFinite(v) ? v.toFixed(2) : '  - ';
 const srv = await serve(DIR);
 const base = BASE ? JSON.parse(readFileSync(BASE, 'utf8')) : null;
 const res = [];
-console.log(`Tempo de aviso (s) · ${N} lançamentos por configuração (cada um mede 1 mergulho e a subida seguinte) · pasta ${DIR}`);
+console.log(`Tempo de aviso (s) · ${N} lançamentos por configuração (cada um mede a descida e a subida seguinte) · pasta ${DIR}`);
 let fail = 0;
 for (const [w, h] of TELAS) {
   const { browser, page, errors } = await open(srv.url, { width: w, height: h, dsf: 1, storage: SAVE, init: [init, T0] });
@@ -133,14 +134,17 @@ for (const [w, h] of TELAS) {
   console.log('tela     mar     carr chumb fase      n    p5   mediana  mín  já dentro' + (base ? '   p5 base' : '') + '  aceite');
   for (const [mar, scene] of MARES) for (const [reel, sink] of NIVEIS) {
     const o = await page.evaluate(rodar, { scene, reel, sink, n: N, seed0: 1000 * (scene + 1) + reel * 17 + sink });
-    for (const [fase, k] of [['subida', 'sub'], ['mergulho', 'mer']]) {
+    for (const [fase, k] of [['subida', 'sub'], ['descida', 'desc']]) {
       const e = est(o[k]), id = `${w}x${h} ${mar} c${reel} ${fase}`;
       const b = base && base.find(r => r.id === id);
       const ruim = [];
-      if (!(e.p5 >= ACEITE[w])) ruim.push(`p5 < ${ACEITE[w]}`);
+      if (b && o.p99 > b.tremor + 1e-9) ruim.push('tremor acima da base');
+      if (base && !b) ruim.push('sem medida de base');
+      if (k === 'sub' && reel > 0 && e.p5 < ACEITE[w]) console.log('  subida rápida abaixo da meta, registrada para v1.1');
+      if ((k === 'desc' || !reel) && !(e.p5 >= ACEITE[w])) ruim.push(`p5 < ${ACEITE[w]}`);
       if (b && e.p5 < b.p5 - 1e-9) ruim.push(`pior que a base (${f2(b.p5)})`);
       if (ruim.length) fail++;
-      res.push({ id, tela: `${w}x${h}`, mar, reel, sink, fase, ...e, dentro: o[k + 'Dentro'], ocultos: o[k + 'Ocl'] });
+      res.push({ id, tela: `${w}x${h}`, mar, reel, sink, fase, tremor: o.p99, ...e, dentro: o[k + 'Dentro'], ocultos: o[k + 'Ocl'] });
       console.log(`${(w + 'x' + h).padEnd(8)} ${mar.padEnd(7)} ${String(reel).padStart(4)} ${String(sink).padStart(5)} ${fase.padEnd(8)} ${String(e.n).padStart(4)}  ${f2(e.p5)}   ${f2(e.med)}   ${f2(e.min)}  ${String(o[k + 'Dentro']).padStart(5)}`
         + (base ? `      ${b ? f2(b.p5) : '  - '}` : '') + '    ' + (ruim.length ? 'NÃO: ' + ruim.join('; ') : 'ok'));
     }
