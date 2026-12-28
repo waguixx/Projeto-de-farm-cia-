@@ -10,7 +10,8 @@ As linhas citadas na sentença são do commit f4abb6e; os Lotes A e N deslocaram
 | A (bugs, textos, "Próximo mar") | feito, 2d2ed8d. Prints do aceite (320x568 e 390x780) não foram reconferidos pelo Diretor |
 | N (guarda, `npa`, `server`, Licenças) | feito. `npm test` rc=0 em 1 rodada, `npm run perf` dentro do limite, gzip do dist 114.212 -> 117.022 bytes |
 | Nome | aplicado em `ccr-b80a8ec4-sl5hg1` |
-| B, C, D, P, M, 3D-T, 3D-A | não começaram |
+| B | versão de emergência aprovada pelo Wagner após duas rodadas. Veja [resultados e pendências](lote-b.md). |
+| C, D, P, M, 3D-T, 3D-A | continuação autorizada pelo Wagner |
 
 O `main` recebeu o PR #1 (até o Lote T). A e N estão só no branch `ccr-b80a8ec4-sl5hg1`.
 

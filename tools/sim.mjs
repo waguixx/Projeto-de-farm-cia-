@@ -1,6 +1,6 @@
 // Robô jogador: joga o jogo REAL (mesmo código de update, colisão, geração de peixes e loja)
 // com o tempo acelerado, para medir o ritmo da economia.
-// Uso: npm run build && npm run sim [-- --perfil=casual|medio|bom|passivo|mergulhador] [--dias=12] [--anuncios] [--dump=descidas.json]
+// Uso: npm run build && npm run sim [-- --perfil=casual|aprendiz|esperto|medio|bom|passivo|mergulhador] [--dias=12] [--anuncios] [--dump=descidas.json]
 //      [--sessoes=3] (sessões de 8 min por dia, do dia 2 em diante) [--dia1=60] (minutos do dia 1)
 //      [--inter=7,5] anúncio entre partidas (modo Leve) ligado: a cada N lançamentos e M min, com o relógio da regra acelerado
 //      junto com o robô; cada anúncio soma 15 s ao tempo ativo. Com --anuncios, os vídeos premiados passam pelo anúncio de
@@ -10,8 +10,10 @@ const arg = (k, d) => { const a = process.argv.find(x => x.startsWith('--' + k))
 // passivo: só toca e espera (nunca arrasta; só mexe o dedo no tutorial, que exige).
 // mergulhador: desvia dos peixes na descida até o fundo, ataca o chefão e pesca na subida.
 const PERFIS = { casual: { lat: 260, erro: 26, toques: 5.5, pausa: 5 }, medio: { lat: 340, erro: 16, toques: 6.5, pausa: 4 }, bom: { lat: 460, erro: 8, toques: 8, pausa: 3 },
-  passivo: { lat: 260, erro: 26, toques: 5.5, pausa: 5, passivo: true }, mergulhador: { lat: 340, erro: 16, toques: 6.5, pausa: 4, mergulha: true } };
-// (o perfil `puxa` saiu com o botão PUXAR no Mergulho automático, Tribunal 2026-12-22: no 2/2 a descida mergulha sozinha até o fundo)
+  passivo: { lat: 260, erro: 26, toques: 5.5, pausa: 5, passivo: true },
+  mergulhador: { lat: 340, erro: 16, toques: 6.5, pausa: 4, desvia: 1 } };
+PERFIS.aprendiz = { ...PERFIS.medio, desvia: .45 };
+PERFIS.esperto = { ...PERFIS.medio, desvia: .70 };
 const perfil = arg('perfil', 'medio'), dias = +arg('dias', 14), ads = !!arg('anuncios', false), seeds = +arg('seeds', 3);
 const custos = arg('custos', '') ? String(arg('custos')).split(',').map(Number) : null, offEff = +arg('off', -1), quiet = !!arg('quiet', false);
 const chefexp = +arg('chefexp', -1);
@@ -21,7 +23,17 @@ const inter = arg('inter', '') ? String(arg('inter')).split(',').map(Number) : n
 const srv = await serve('dist');
 
 async function jogar(seed, start = null, opt = {}) {
-  const { browser, page, errors } = await open(srv.url, { storage: start || '' , dsf: 1 });
+  // Mesmo calendário nas sementes, começando na segunda-feira do dia 1, sem virar o mês no teste do passe.
+  const { browser, page, errors } = await open(srv.url, { storage: start || '', dsf: 1, init: [() => {
+    const RealDate = Date;
+    window.simDay = new RealDate(2027, 2, 1, 9).getTime();
+    window.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [window.simDay])); }
+      static now() { return window.simDay; }
+    };
+    window.__simMode = true;
+    window.__event = '';
+  }] });
   const res = await page.evaluate(({ cfg, seed, dias, ads, opt, custos, offEff, evento, sessoes, dia1, vara, chefexp, inter, INTER_SEG }) => {
     const p = __pesca, G = p.G; window.__simMode = true; window.__event = evento; // sem evento semanal por padrão, para o resultado não depender do dia em que o teste roda
     if (custos) custos.forEach((c, i) => { if (c) p.SCENES[i + 1].cost = c; });
@@ -47,6 +59,9 @@ async function jogar(seed, start = null, opt = {}) {
     const canBite = () => p.canBite ? p.canBite() : G.caught.length < p.cap();
     // "pode ser roubado agora" (o jogo expõe robbable; sem ela, a regra antiga: qualquer captura no anzol)
     const robbable = () => p.robbable ? p.robbable() : G.caught.length > 0;
+    // O bloqueio de 500 ms ao salvar a pescaria também precisa do relógio acelerado.
+    let simMs = performance.now();
+    performance.now = () => simMs;
     function cast() {
       closeUi(); const st0 = { ...p.S.stats }, rod = p.S.up.rod, sc = p.SCENES[p.S.scene], eleg = G.mode !== 'daily' && p.depthMax() >= sc.leg.min + 5;
       const dry0 = p.S.legDry || 0; p.startCast(); if (G.phase === 'idle') { const k = p.adOn ? 'adOn' : p.resOn ? 'resOn' : p.paused ? 'paused' : p.panel ? 'panel:' + p.panel : 'outro'; recusas[k] = (recusas[k] || 0) + 1; return 0; } const L0 = G.ents.find(e => e.legend && !e.dead), legY = L0 ? Math.round(L0.y / 20) : -1; let steps = 0, tapAcc = 0, lag = 0, react = 0, downSteps = 0;
@@ -55,7 +70,7 @@ async function jogar(seed, start = null, opt = {}) {
       const diff = () => { const cur = G.caught, a = new Set(prev), b = new Set(cur); for (const f of cur) if (!a.has(f)) bruto += f.val || 0; for (const f of prev) if (!b.has(f)) perdido += f.val || 0; prev = cur.slice(); };
       while (G.phase !== 'idle' && steps < 60 * 400) {
         diff(); steps++; if (G.phase === 'down') downSteps++;
-        if (G.rev > 0) { if (ads) document.getElementById('revyes').click(); else document.getElementById('revno').click(); continue; }
+        if (G.rev > 0) { simMs += 501; steps += 30; if (ads) document.getElementById('revyes').click(); else document.getElementById('revno').click(); continue; }
         if (G.duel) { const d = G.duel; // cada chefão pede uma habilidade diferente; o robô erra de vez em quando, como gente
           if (d.k === 'mash' || (d.k === 'stopgo' && (d.ph === 'go' || (lag -= DT) > 0))) { if (d.ph === 'go') lag = 0.22; tapAcc += DT * cfg.toques * (0.85 + rnd() * 0.3); while (tapAcc >= 1 && G.duel) { tapAcc--; p.duelTap(); } }
           else if (d.k === 'timing') { if (Math.abs(d.m - d.z) < d.hw * 0.75) { if (rnd() < 0.22) p.duelTap(); } else if (rnd() < 0.003 * (10 - cfg.toques)) p.duelTap(); }
@@ -65,12 +80,12 @@ async function jogar(seed, start = null, opt = {}) {
         const dir = G.phase === 'down' ? 1 : -1, full = !canBite(); let best = null, bs = -1e9, dodge = 0;
         for (const e of G.ents) {
           if (e.dead) continue; const dy = (e.y - G.hy) * dir, dx = e.x - G.hx;
-          if (cfg.mergulha && dir > 0 && e.kind === 'fish') { // mergulhador: na descida só quer o chefão; os outros peixes ele evita
+          if (dir > 0 && G.hy < G.maxPx * cfg.desvia && e.kind === 'fish') {
             if (e.legend) { best = e; bs = 1e9; } else if (!dodge && dy > -20 && dy < 110 && Math.abs(dx) < 55) dodge = dx >= 0 ? -1 : 1;
             continue; }
           if (e.kind === 'cut' && !(e.cool > 0) && dy > -30 && dy < 95 && Math.abs(dx) < 52) dodge = dx >= 0 ? -1 : 1;
           else if (e.kind === 'steal' && !e.fed && robbable() && dy > -30 && dy < 70 && Math.abs(dx) < 60) dodge = dodge || (dx >= 0 ? -1 : 1);
-          else if (e.kind === 'fish' && (e.legend || !full) && dy > 8  /* o chefão pode ser pego mesmo com a descida cheia (2/2), como no jogo */ && dy < 260) { const sc = (e.val || 1) / (1 + dy / 60) / (1 + Math.abs(dx) / 90) * (e.legend ? 0.6 : 1); if (sc > bs) { bs = sc; best = e; } }
+          else if (e.kind === 'fish' && (e.legend || !full) && dy > 8 && dy < 260) { const sc = (e.val || 1) / (1 + dy / 60) / (1 + Math.abs(dx) / 90) * (e.legend ? 0.6 : 1); if (sc > bs) { bs = sc; best = e; } }
         }
         noiseT -= DT; if (noiseT <= 0) { noiseT = 0.35 + rnd() * 0.4; noise = (rnd() - 0.5) * 2 * cfg.erro; }
         let tx = G.hx; if (cfg.passivo) tx = G.hx; else if (dodge) tx = G.hx + dodge * 80; else if (best) tx = best.x + noise;
@@ -78,6 +93,7 @@ async function jogar(seed, start = null, opt = {}) {
         if (G.stun <= 0) { const d = tx - G.hx, m = cfg.lat * DT; G.hx += Math.max(-m, Math.min(m, d)); G.hx = Math.max(26, Math.min(p.W - 26, G.hx)); }
         p.update(DT);
       }
+      if (G.phase !== 'idle') throw new Error('Lance travado em ' + G.phase);
       diff(); T += steps * DT; activeT += steps * DT;
       { const s1 = p.S.stats; descidas.push({ dia: day, rod, eleg, dry0, legY, prof: G.reached / 20, seg: steps * DT, segDesc: downSteps * DT, bruto, perdido, duelo: (s1.bosses + s1.bossFail) - (st0.bosses + st0.bossFail), choques: s1.shocks - st0.shocks, roubos: s1.stolen - st0.stolen, cortes: s1.cuts - st0.cuts }); }
       const d = document.getElementById('resdbl'); if (ads && p.resOn && d && d.style.display !== 'none') { d.click(); idle(20); }
@@ -97,12 +113,15 @@ async function jogar(seed, start = null, opt = {}) {
       }
       if (bought) { if (G.phase === 'idle') p.genEnts(); idle(1.2 * Math.min(bought, 4)); }
     }
+    // Avança o dia das missões (dkey usa Date.now). Antes sorteava o mesmo trio por 14 dias.
+    const inicio = Date.now();
     let day = 1; const perDay = [], diaInfo = [];
     // Lote 6: bônus diário com o mesmo efeito do jogo (moedas + pontos do passe); missões 3/3, meta da semana e nível do passe por dia
+    p.genEnts();
     const bonus = n => { p.S.coins += p.dailyAmt(n); if (p.PASS_XP) { p.ensurePass(); p.S.pass.xp += p.PASS_XP.diario; p.checkPass(); } };
     const fechaDia = () => { const ms = (p.S.missions && p.S.missions.list) || []; p.ensurePass && p.ensurePass(); p.ensureWeek && p.ensureWeek();
       diaInfo.push({ dia: day, missoes: ms.filter(m => m.done).length, abertas: ms.filter(m => !m.done).map(m => p.mText ? p.mText(m) + ' ' + m.p + '/' + m.n : m.t), passe: p.S.pass ? p.S.pass.got : 0, xp: p.S.pass ? p.S.pass.xp : 0, semana: p.S.week ? p.S.week.got : false, semP: p.S.week ? p.S.week.p : 0 }); };
-    const sessao = min => { const end = activeT + min * 60; while (activeT < end) { const c0 = p.S.coins; cast(); idle(cfg.pausa); shop(); if (opt.stopAt && marks[opt.stopAt]) return true; } return false; };
+    const sessao = min => { const end = activeT + min * 60; while (activeT < end) { const c0 = p.S.coins; cast(); idle(cfg.pausa + 3); shop(); if (opt.stopAt && marks[opt.stopAt]) return true; } return false; };
     const snap = tag => log.push({ tag, min: +(activeT / 60).toFixed(1), dia: day, moedas: p.fmt(p.S.coins), rate: +p.rate().toFixed(1), up: Object.values(p.S.up).join('/'), mar: p.SCENES[p.S.scene].id, melhor: p.fmt(p.S.best.cast), ganho: p.fmt(p.S.earned), perolas: p.pearlGain() });
     // Dia 1: sessão longa de 60 min. Dias seguintes: 3 sessões de 8 min, com ganho offline (máx. 4 h), baú e bônus diário.
     let stop = false;
@@ -110,6 +129,7 @@ async function jogar(seed, start = null, opt = {}) {
     for (const m of [5, 10, 15, 20, 30, 45, 60].filter(x => x <= dia1).concat(dia1 % 5 ? [dia1] : [])) { stop = sessao(m - activeT / 60); snap(m + ' min'); if (stop) break; }
     fechaDia();
     for (day = 2; day <= dias && !stop; day++) {
+      window.simDay = inicio + (day - 1) * 864e5;
       p.S.missions = null; p.ensureMissions();
       bonus(((day - 1) % 7) + 1);
       for (let s = 0; s < sessoes && !stop; s++) { novaSessao(day, s); const off = p.rate() * OFFH * 3600 * OFF; p.S.coins += off + p.chestAmt(); p.S.earned += off; shop(); stop = sessao(8); }
@@ -170,6 +190,7 @@ if (!quiet) console.table(runs[0].log);
   met.maiorSecaAparicao = runs.map(r => { let run = 0, mx = 0; for (const d of r.descidas) { if (!d.eleg) continue; if (d.legY >= 0) run = 0; else mx = Math.max(mx, ++run); } return mx; });
   met.assertB2 = met.maiorSecaAparicao.every(x => x <= 10) ? 'OK' : 'FALHOU';
   if (met.assertB2 !== 'OK') console.log('ASSERT b2 FALHOU: mais de 10 descidas elegíveis seguidas sem o chefão aparecer', met.maiorSecaAparicao);
+  met.moedasPescaMin = Math.round((sum('bruto') - sum('perdido')) / actMin);
   met.bruto = Math.round(sum('bruto')); met.perdido = Math.round(sum('perdido')); met.pctPerdido = +(100 * sum('perdido') / (sum('bruto') || 1)).toFixed(2);
   met.segDescida = +(sum('segDesc') / n).toFixed(1); met.segDescidaD2a14 = +(d214.reduce((a, d) => a + d.segDesc, 0) / (d214.length || 1)).toFixed(1); met.segLance = +(sum('seg') / n).toFixed(1);
   met.minAtivoTotal = +actMin.toFixed(1);

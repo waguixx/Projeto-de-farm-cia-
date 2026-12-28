@@ -156,7 +156,8 @@ await run('reviver com vídeo falho', v1, async p => {
   await p.waitForTimeout(500);
   const st = await p.evaluate(() => ({ rev: __pesca.G.rev, vis: document.getElementById('rev').style.display, ph: __pesca.G.phase }));
   check('vídeo falhou: a escolha de salvar volta com o tempo cheio', st.vis === 'flex' && st.rev > 4 && st.ph !== 'idle', JSON.stringify(st));
-  await p.waitForTimeout(600);
+  // A contagem avança com os quadros do jogo. Sob carga, 600 ms reais podem render poucos quadros.
+  await p.waitForFunction(r => __pesca.G.rev < r - 0.3, st.rev, { timeout: 5000 });
   check('vídeo falhou: o tempo continua correndo (não congela)', await p.evaluate(r => __pesca.G.rev < r - 0.3, st.rev));
 });
 await run('app no fundo durante o vídeo', v1, async p => {
@@ -191,28 +192,53 @@ await run('save antigo sem rbSeen', v1, async p => { check('save antigo: rbSeen 
 await run('save antigo sem tutDc', v1, async p => { check('save antigo: tutDc = 0', await p.evaluate(() => __pesca.S.tutDc === 0)); });
 await run('tutDc inválido', { ...v1, tutDc: 'x' }, async p => { check('tutDc lixo: volta a 0', await p.evaluate(() => __pesca.S.tutDc === 0)); });
 await run('tutDc acima do teto', { ...v1, tutDc: 99 }, async p => { check('tutDc 99: fica em 3', await p.evaluate(() => __pesca.S.tutDc === 3)); });
-// Mergulho automático (Tribunal 2026-12-22): sem botão PUXAR; no 2/2 da descida o anzol mergulha sozinho até o fundo e sobe sozinho
-await run('mergulho automático no 2/2', { ...v1, tut: true, tut2: true, tutDc: 3 }, async p => {
-  check('PUXAR: #pull não existe no DOM', await p.evaluate(() => !document.getElementById('pull') && !document.querySelector('#pull, button[id*=pull]')));
-  const r = await p.evaluate(() => { const P = __pesca, G = P.G, DT = 1 / 60; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.genEnts(); P.startCast();
-    const o = { cap: P.cap(), dc: P.downCap(), dive0: G.dive };
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); o.espaco = G.phase; // espaço na descida não sobe mais
-    for (let k = 0; k < 20; k++) P.update(DT);
-    G.ents = G.ents.filter(e => e.kind === 'fish' && !e.legend).slice(0, 2); const def = P.SCENES[P.S.scene].fish[0];
-    G.ents.length = 0; for (let i = 0; i < 2; i++) G.ents.push({ kind: 'fish', def, gold: false, val: 1, x: G.hx, y: G.hy + 4 + i * 6, vx: 0, base: 0, r: 12, ph: 0, z: 1, face: 1 });
-    for (let k = 0; k < 6; k++) P.update(DT);
-    o.pegou = G.caught.length; o.msg = G.dcMsg; o.diveCedo = G.dive;
-    for (let k = 0; k < 30; k++) P.update(DT); o.dive = G.dive;
-    const y0 = G.hy, t0 = G.time; for (let k = 0; k < 30; k++) P.update(DT); o.vel = (G.hy - y0) / 0.5 / P.vDown(); o.tempo = +(t0 - G.time).toFixed(2);
-    let n = 0; while (G.phase === 'down' && n++ < 60 * 120) P.update(DT); o.subiu = G.phase; o.fundo = G.hy >= G.maxPx - 1 || G.time <= 0;
-    P.update(DT); o.diveSubida = G.dive; return o; });
-  check('mergulho: limite ativo (cap ≥ 3, descida 2)', r.cap >= 3 && r.dc === 2, JSON.stringify(r));
-  check('mergulho: espaço na descida não puxa mais', r.espaco === 'down');
-  check('mergulho: 2/2 dispara o aviso e espera 0,4 s', r.pegou === 2 && r.msg === true && r.dive0 === false && r.diveCedo === false && r.dive === true, JSON.stringify(r));
-  check('mergulho: desce 2x, com o tempo da linha correndo normal', Math.abs(r.vel - 2.0) < 0.05 && Math.abs(r.tempo - 0.5) < 0.02, JSON.stringify(r));
-  check('mergulho: sobe sozinho no fundo ou no fim do tempo', r.subiu === 'up' && r.fundo && r.diveSubida === false, JSON.stringify(r));
-  const r2 = await p.evaluate(() => { const P = __pesca, G = P.G; let n = 0; while (G.phase !== 'idle' && n++ < 60 * 120) P.update(1 / 60); P.closeResult(); P.closePanel(); P.genEnts(); P.startCast(); return { dive: G.dive, diveT: G.diveT }; });
-  check('mergulho: zera no lançamento seguinte', r2.dive === false && r2.diveT === 0, JSON.stringify(r2));
+// Lote B: os lances usam as colisões reais em passos controlados.
+await run('regra para quem já jogava', v1, async p => {
+  const s = await S(p);
+  check('save antigo ainda não viu o cartão', !s.rule2);
+  await p.evaluate(() => document.getElementById('play').click());
+  check('aviso da regra nova', await p.textContent('#mtitle') === 'REGRA NOVA');
+  await p.click('[data-act="entendi"]');
+  await p.reload(); await p.evaluate(() => document.getElementById('play').click());
+  check('aviso aparece só uma vez e mantém o progresso', await p.evaluate(() => __pesca.panel !== 'rule2' && __pesca.S.rule2 && __pesca.S.casts === 57));
+});
+for (const hook of [0, 2]) await run('subida imediata, anzol nível ' + hook, { ...v1, casts: 3, up: { ...v1.up, hook } }, async p => {
+  const r = await p.evaluate(() => {
+    const P = __pesca, G = P.G; window.__simMode = true; P.startCast();
+    const y = G.maxPx * .60;
+    const def = P.SCENES[P.S.scene].fish[0];
+    G.ents = [0, 1, 2].map(() => ({ kind: 'fish', def, val: 1, x: G.hx, y, vx: 0, r: 12, ph: 0, z: 1 }));
+    G.hy = y - 6; P.update(1/60);
+    const antes = G.caught.length;
+    G.hy = y; P.update(1/60);
+    const out = { antes, n: G.caught.length, phase: G.phase, msg: G.pop?.text, limite: P.downCap(), y: G.hy };
+    for (let i=0; i<10; i++) P.update(1/60);
+    out.subiu = G.hy < out.y; out.depois = G.caught.length;
+    return out;
+  });
+  check('não fisga antes do piso', r.antes === 0);
+  check('no mesmo quadro do 2/2 já está puxando', r.limite === 2 && r.n === 2 && r.phase === 'up' && r.msg === '2/2 · PUXANDO!' && r.subiu, JSON.stringify(r));
+  check('só pega o terceiro na subida se houver vaga', r.depois === (hook ? 3 : 2));
+});
+await run('subida pendente na pausa', v1, async p => {
+  const r = await p.evaluate(() => {
+    const P = __pesca, G = P.G; window.__simMode = true; P.startCast(); G.ents=[]; G.hy=G.maxPx/2;
+    G.tutPause=true; G.caught=[{},{}]; P.goUp();
+    const esperou = G.upPend && G.phase === 'down';
+    G.hx+=65; P.update(1/60);
+    return esperou && G.phase==='up' && !G.tutPause && !G.upPend;
+  });
+  check('goUp na pausa é atendido ao arrastar', r);
+});
+await run('sonar protege o caminho', { ...v1, up: { ...v1.up, rod: 15 }, legDry: 9 }, async p => {
+  const r = await p.evaluate(() => {
+    const P=__pesca,G=P.G; window.__simMode=true; P.genEnts(); P.startCast();
+    const l=G.ents.find(e=>e.legend);
+    G.hy=l.y+2*P.PPM-1; const antes=P.canBite(); G.hy++;
+    const depois=P.canBite(); G.hy=l.y; G.hx=l.x; P.update(1/60);
+    return !antes && depois && !!G.duel;
+  });
+  check('pequenos esperam até 2 m depois do chefão e o duelo começa', r);
 });
 // Lote 5 (reapelação): seca de chefão (legDry) sobrevive a saves antigos/ruins
 await run('save antigo sem legDry', v1, async p => { check('save antigo: legDry = 0', await p.evaluate(() => __pesca.S.legDry === 0)); });
@@ -290,13 +316,13 @@ await run('pontos do passe', { ...v1, pass: { m: mk, xp: 0, got: 0, pgot: 0, pre
     return { daily: x1 - x0, miss: P.S.pass.xp - x1, week: P.S.week.p - w0, txt: document.body.innerHTML.includes('peixes para o próximo') }; });
   check('passe: bônus diário +2, missão +3, meta da semana +1 por missão', r.daily === 2 && r.miss === 3 && r.week === 1, JSON.stringify(r));
 });
-// GD-4: missão de profundidade baseada no recorde e missão de peixe só com espécies do álbum (30 dias de sorteio)
+// GD-4: missão de profundidade baseada no alcance e missão de peixe só com espécies do álbum (30 dias de sorteio)
 await run('missões GD-4', { ...v1, scene: 0, up: { ...v1.up, rod: 10, line: 9, sink: 8 }, album: { lambari: { n: 3, g: 0 }, tilapia: { n: 1, g: 0 } }, best: { ...v1.best, depth: 42 } }, async p => {
   const r = await p.evaluate(() => { const P = __pesca, real = Date.now, out = { fish: [], depth: [] };
     for (let i = 0; i < 30; i++) { Date.now = () => real() + i * 864e5; P.S.missions = null; P.ensureMissions(); for (const m of P.S.missions.list) { if (m.t === 'fish') out.fish.push(m.id); if (m.t === 'depth') out.depth.push(m.n); } }
     Date.now = real; return out; });
   check('GD-4: missão de peixe só sorteia espécies já pescadas', r.fish.length > 0 && r.fish.every(id => id === 'lambari' || id === 'tilapia'), JSON.stringify(r.fish));
-  check('GD-4: missão de profundidade = recorde + 20 arredondado (60 m)', r.depth.length > 0 && r.depth.every(n => n === 60), JSON.stringify(r.depth));
+  check('GD-4: missão de profundidade = piso de 108 m + 10 m arredondados (120 m)', r.depth.length > 0 && r.depth.every(n => n === 120), JSON.stringify(r.depth));
 });
 // Lote 6 (GD-5/GD-8): custos novos não invalidam saves com mares e melhorias comprados nos preços antigos
 await run('save antigo com Gelo e Abismo comprados', { ...v1, scene: 3, unlocked: [true, true, true, true], up: { rod: 30, sink: 15, reel: 12, hook: 10, line: 25, boat: 6, motor: 15 }, coins: 5e6 }, async p => {
@@ -641,20 +667,19 @@ await run('intersticial: save inválido', { ...v1, d0: 'ontem', inter: { d: 5, n
 // Tribunal 2026-12-23, Lote A: regressões de fluxo e de tela
 await run('toque duplo em Continuar', v1, async p => {
   await p.evaluate(() => { const P = __pesca; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.startCast(); P.G.caught.push({ def: P.FISH.lambari, val: 10, gold: false }); P.finish(); });
-  await p.waitForFunction(() => __pesca.resOn);
-  await p.evaluate(() => __pesca.closeResult()); // pula a contagem: o resultado fica esperando o Continuar
-  const c = await centro(p, '#resok');
-  await p.mouse.click(c.x, c.y); await p.waitForTimeout(80); await p.mouse.click(195, 520);
+  // Espere o fim da contagem e deixe o Playwright localizar o botão após a animação de entrada.
+  await p.waitForFunction(() => __pesca.resOn && !document.querySelector('.rescoins.counting'));
+  await p.click('#resok'); await p.waitForTimeout(80); await p.mouse.click(195, 520);
   check('toque duplo em Continuar: fecha o resultado e não lança a linha', await p.evaluate(() => !__pesca.resOn && __pesca.G.phase === 'idle'), await p.evaluate(() => __pesca.G.phase));
   await p.waitForTimeout(350); await p.mouse.click(195, 520); // passou a trava de 300 ms
   check('depois do Continuar, um toque normal lança a linha', await p.evaluate(() => __pesca.G.phase !== 'idle'));
 });
 await run('chefão vencido com o anzol cheio', { ...v1, scene: 0, up: { ...v1.up, hook: 1 }, tutDc: 3 }, async p => {
   const r = await p.evaluate(() => { const P = __pesca, G = P.G; document.getElementById('splash').style.display = 'none'; P.closePanel(); P.startCast();
-    const def = P.SCENES[0].fish[0]; G.caught.push({ def, gold: false, val: 1 }, { def, gold: false, val: 1 }); G.dcMsg = true;
+    const def = P.SCENES[0].fish[0]; G.caught.push({ def, gold: false, val: 1 });
     const s = P.SCENES[0], e = { kind: 'fish', def: s.leg, legend: true, gold: false, val: 10, x: G.hx, y: G.hy + 30, vx: 0, base: 110, r: 30, ph: 0, z: 1, face: 1 }; G.ents.push(e); P.startDuel(e);
     const o = { cap: P.cap(), dc: P.downCap(), antes: G.phase }; let n = 0; while (G.duel && n++ < 200) P.duelTap(); o.caught = G.caught.length; o.phase = G.phase; return o; });
-  check('chefão vencido como 3º peixe do anzol de 3: sobe na hora', r.cap === 3 && r.dc === 2 && r.antes === 'down' && r.caught === 3 && r.phase === 'up', JSON.stringify(r));
+  check('chefão vencido como 2º peixe do anzol de 3: sobe na hora', r.cap === 3 && r.dc === 2 && r.antes === 'down' && r.caught === 2 && r.phase === 'up', JSON.stringify(r));
 });
 await run('aposentar com a Pesca do Dia escolhida', { ...v1, scene: 2, unlocked: [true, true, true, false], earned: 5e7, daily: { day: hoje(), tries: 0, best: 0 } }, async p => {
   const r = await p.evaluate(() => { const P = __pesca, G = P.G; document.getElementById('splash').style.display = 'none'; P.closePanel(); G.mode = 'daily';

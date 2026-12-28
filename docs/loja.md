@@ -32,16 +32,16 @@ mesmo cartão de compartilhar do jogo (`drawCard`).
 **Descrição completa** (máx. 4.000):
 
 ```
-Jogue a linha, desça fundo e volte com o barco cheio!
+Até onde você consegue descer sem fisgar dois peixes?
 
-Desce Anzol é um jogo de pesca rápido e colorido, feito para jogar com um dedo só. Arraste o anzol para
-fisgar os peixes, desvie dos perigos e suba antes que o fôlego acabe. Cada pescaria rende moedas para
-melhorar o seu equipamento e chegar cada vez mais fundo.
+Arraste o dedo para desviar dos pequenos na descida. Fisgou dois peixes? A vara sobe na hora!
+Quanto mais fundo você pescar, mais moedas pode ganhar. Se ainda tiver espaço no anzol,
+aproveite a subida para completar a pescaria. Use as moedas para melhorar o equipamento.
 
 QUATRO MARES PARA EXPLORAR
 • Rio, Mar, Gelo e Abismo, cada um com peixes, perigos e música próprios.
 • Desvie de enguias elétricas, águas-vivas, piranhas, tubarões e focas que roubam a sua pescaria.
-• Um chefão espera a 200 m em cada mar. Encare o duelo e leve para casa um prêmio enorme.
+• A partir de 200 m, fique de olho no sonar. Quando ele anunciar um chefão, os pequenos saem do caminho.
 
 COMPLETE O ÁLBUM
 • 32 peixes para descobrir, do lambari ao peixe-dragão, mais peixes dourados que valem muito mais.
@@ -174,9 +174,9 @@ Jogue: [LINK]
 ```
 
 **Vídeo curto (Reels/Shorts, 15 s):**
-1. 0–3 s: anzol caindo na água, texto "Até onde você desce?".
-2. 3–8 s: combo de peixes e desvio de uma água-viva.
-3. 8–12 s: duelo do chefão, texto "Chefão a 200 m!".
+1. 0–3 s: dois peixes fisgados perto da superfície e a vara subindo, texto "Pegou dois, subiu!".
+2. 3–8 s: novo lance, desvio dos pequenos e captura de um dourado no fundo.
+3. 8–12 s: sonar e começo do duelo, texto "Olha o chefão!".
 4. 12–15 s: resultado com as moedas subindo, texto "Consegue me passar? Link na bio".
 
 **Texto do anúncio de lançamento (site/README, depois de publicar):**

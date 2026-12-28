@@ -89,7 +89,12 @@ dist/                  build pronto para publicar
 `src/game.js` continua em JavaScript, sem checagem de tipos: é o código original reorganizado em módulo.
 Os módulos novos são TypeScript em modo estrito.
 
-## Ritmo da economia (medido pelo robô)
+## Ritmo da economia
+
+Os dados do Lote B estão no [relatório de testes](docs/continuacao/lote-b.md). A versão de emergência em avaliação
+protege os primeiros 60% da descida e os peixes pequenos só mordem depois do chefão anunciado no sonar.
+
+### Histórico anterior ao Lote B
 
 `tools/sim.mjs` joga o jogo de verdade (mesmo código de colisão, geração de peixes e loja) com o tempo
 acelerado. Dia 1: 60 min seguidos. Dias seguintes: 3 sessões de 8 min com renda offline, baú e bônus diário.
@@ -122,7 +127,9 @@ O que mudou em relação ao original, e por quê:
 - **Vara com curva mais suave no Rio (Lote 6):** cresce 1,45x por nível até o nível 12 (210 m, o chefão do Rio) e 1,6x depois.
 
 Limites da simulação: o robô joga de forma mais regular que uma pessoa, segue sempre a mesma regra de compra
-(compra o mais barato e para de gastar perto da meta do próximo mar). Não há mais botão de subir: no 2/2 da descida o anzol mergulha sozinho até o fundo.
+(compra o mais barato e para de gastar perto da meta do próximo mar). Ao fisgar o segundo peixe na descida, a vara sobe imediatamente. As vagas restantes continuam disponíveis na subida.
+O aprendiz tenta desviar até 45% da profundidade da vara e o esperto até 70%. O robô inclui 3 s para ler o resultado
+além da pausa de cada perfil. O calendário começa em uma segunda-feira e avança a cada dia simulado.
 Duelos medidos à parte com `npm run sim -- --chefes`.
 
 ## Onde mexer nos números
@@ -135,5 +142,5 @@ Tudo em `src/game.js`:
 - `EVENTS`, `ACH`, `ITEMS`: eventos semanais, conquistas e itens. `PASS_XP`: pontos do passe; `RIO_VM`: valor dos peixes do Rio.
 - Em `src/save.ts`: `PASS_STEP` (pontos por nível do passe) e `WEEK_GOAL` (missões da meta da semana).
 
-Depois de mexer, rode `npm run build && npm run sim` para ver o efeito no ritmo. Opções do robô: `--perfil=casual|medio|bom|passivo|mergulhador`,
+Depois de mexer, rode `npm run build && npm run sim` para ver o efeito no ritmo. Opções do robô: `--perfil=casual|aprendiz|esperto|medio|bom|passivo|mergulhador`,
 `--seeds=5`, `--sessoes=1 --dia1=15 --dias=30` (jogador de 1 sessão por dia, para o passe), `--custos=mar,gelo,abismo` e `--achs`.

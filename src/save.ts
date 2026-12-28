@@ -64,6 +64,7 @@ export function sanitize(j: Obj, def: Obj, lim: Limits): Obj {
   S.mute = bool(j.mute); S.x2 = bool(j.x2); S.noads = bool(j.noads); S.starter = bool(j.starter); S.starterSeen = bool(j.starterSeen); S.coinDot = bool(j.coinDot);
   const played = S.casts > 0;
   S.tut = bool(j.tut, played); S.tut2 = bool(j.tut2, played);
+  S.rule2 = bool(j.rule2);
   S.chestAt = num(j.chestAt); S.last = num(j.last, Date.now()); S.maxT = num(j.maxT, S.last);
   S.lastDbl = Number.isFinite(j.lastDbl) ? j.lastDbl : -9;
   S.rank = j.rank === undefined ? -1 : int(j.rank, 0, 0, 99); // -1: o jogo recalcula
